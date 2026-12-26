@@ -1,7 +1,7 @@
 // 플래시카드, 3단계 반복 학습, 간단 테스트
 //
 // 위에서부터 진행 줄, 문제, 답, 화면 아래에 떠 있는 단추 순서다.
-import { h, icon, posMark, unbroken, go, soundButton, starButton, speak, senseList, markHeadword, setKeys, refresh, segment, prefs, setPref, eyeToggle, toggleRow, popover, voiceSelect, sizeRows } from '../ui.js';
+import { h, icon, posMark, unbroken, go, soundButton, starButton, speak, senseList, markHeadword, setKeys, refresh, segment, prefs, setPref, eyeToggle, toggleRow, popover, voiceSelect, sizeRows, prepareSpeech } from '../ui.js';
 import { rise, slide, shake, pop, sendAway, countUp, thumb } from '../motion.js';
 import * as store from '../store.js';
 import { shuffle, makeChoices, checkSpelling, gradeMeaning, meaningParts, makeParts, pickQuestions, LoopQueue } from '../quiz.js';
@@ -92,7 +92,7 @@ const bigWord = (text) => {
   const longest = Math.max(...text.split(/\s+/).map((t) => t.length));
   return h('p', { class: 's-word', style: `--len:${Math.max(longest, Math.min(text.length, 10), 5)}` }, text);
 };
-const wordTools = (id, w) => [soundButton(w.word), starButton(store.wordProgress(id, w.id).star, (on) => store.setStar(id, w.id, on))];
+const wordTools = (id, w) => [soundButton(w.word, w.senses[0]?.pos), starButton(store.wordProgress(id, w.id).star, (on) => store.setStar(id, w.id, on))];
 /** 표제어가 들어 있는 첫 예문. make로 그 자리를 바꿔 그린다. */
 function exampleOf(w, make) {
   const re = headwordPattern(w.word);
@@ -115,6 +115,7 @@ export function cardsView(id) {
   if (!d) return missing();
   let words = scopedWords(d);
   let i = 0, open = false, unknown = [];
+  prepareSpeech(words);
   const b = board(id, h('h1', null, '플래시카드'), button('섞기', () => restart(shuffle(words)), 'small'));
 
   const move = (step) => { const to = Math.min(Math.max(i + step, 0), words.length); if (to === i) return; i = to; open = false; draw(step); };
@@ -227,6 +228,7 @@ export function learnView(id, stageNo, sectionNo) {
   const left = scope.filter((w) => !passed(w));
   const before = scope.length - left.length;
   const queue = new LoopQueue(shuffle(left));
+  prepareSpeech(queue.queue);
   const misses = new Map();
   let keys = null;
   let timer = 0;
@@ -245,7 +247,7 @@ export function learnView(id, stageNo, sectionNo) {
 
   const pass = () => { store.recordStudy(id, queue.current.id, { [key]: true }); queue.pass(); draw(); };
   const fail = () => { queue.fail(); draw(); };
-  const say = (w) => { if (prefs.sound) speak(w.word); };
+  const say = (w) => { if (prefs.sound) speak(w.word, w.senses[0]?.pos); };
   /** 맞힌 다음. '다음'을 누르거나, 설정에 따라 잠시 뒤 저절로 넘어간다. */
   function passSoon(more = 0, done = pass) {
     let gone = false;

@@ -1,4 +1,4 @@
-import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, setPref, eyeToggle, posMark, unbroken, lengthClass, refresh, popover, sizeRows, voiceSelect } from '../ui.js';
+import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, setPref, eyeToggle, posMark, unbroken, lengthClass, refresh, popover, sizeRows, voiceSelect, prepareSpeech } from '../ui.js';
 import { rise, flip } from '../motion.js';
 import * as store from '../store.js';
 import { emptyWord, parseSenses, parseRelated, parseExamples, parseLevel, formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
@@ -51,7 +51,7 @@ export function deckView(id) {
         (w.derived || w.origin) && view.cover === 'none' && h('details', { class: 'extra' }, h('summary', null, '파생어·어원'),
           w.derived && h('p', { class: 'pre' }, w.derived), w.origin && h('p', { class: 'pre' }, w.origin))),
       h('div', { class: 'tools' },
-        soundButton(w.word),
+        soundButton(w.word, w.senses[0]?.pos),
         starButton(p.star, (on) => store.setStar(id, w.id, on)),
         h('a', { class: 'icon-btn', href: `#/d/${id}/edit/${w.id}`, 'aria-label': `${w.word} 고치기` }, icon('edit'))));
   }
@@ -122,6 +122,7 @@ export function deckView(id) {
     main.replaceChildren(cards ? parts : list);
   }
   drawBody();
+  prepareSpeech(words.slice(0, 40));
 
   return h('div', null,
     topbar(editableTitle(d.name, '단어장 이름', (name) => { store.updateDeck(id, { name }); toast('단어장 이름을 바꿨어요.'); refresh(); }), store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(store.deck(id)) }, '관리'),

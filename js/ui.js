@@ -3,6 +3,7 @@ import { headwordPattern } from './importer.js';
 import { bySense, relText, POS_LABEL } from './word.js';
 import { play, pop, thumb } from './motion.js';
 import { goodVoices, pickVoice } from './voice.js';
+import * as ai from './ai-voice.js';
 
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -111,7 +112,21 @@ export function ask(message, okLabel) {
 
 export const canSpeak = 'speechSynthesis' in window;
 if (canSpeak) speechSynthesis.getVoices();   // 목록은 조금 늦게 준비되므로 미리 불러 둔다
-export function speak(text) {
+const useAi = () => ai.isAi(prefs.voice) && ai.usable();
+/** 소리 내어 읽는다. pos(품사)는 AI 목소리가 record 같은 단어를 바르게 읽는 데 쓴다. */
+export async function speak(text, pos) {
+  if (!useAi()) { basicSpeak(text); return; }
+  if (canSpeak) speechSynthesis.cancel();
+  try { await ai.say(text, pos, prefs.voice); } catch (err) {
+    console.warn('AI voice', err);
+    basicSpeak(text);
+  }
+}
+/** 곧 들을 단어를 미리 만들어 둔다. AI 목소리를 켰을 때만 */
+export const prepareSpeech = (words) => { if (useAi()) ai.prepare(words.map((w) => ({ text: w.word, pos: w.senses[0]?.pos })), prefs.voice); };
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (useAi()) ai.wake(); }, { capture: true, passive: true });
+
+function basicSpeak(text) {
   if (!canSpeak) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/\([^)]*\)|[~…]/g, ' '));
@@ -122,10 +137,19 @@ export function speak(text) {
   speechSynthesis.speak(u);
 }
 
-export const soundButton = (text) => canSpeak && h('button', {
-  class: 'icon-btn', type: 'button', 'aria-label': `${text} 발음 듣기`,
-  onclick: (e) => { e.stopPropagation(); speak(text); },
-}, icon('sound'));
+export function soundButton(text, pos) {
+  if (!canSpeak && !ai.supported) return null;
+  const btn = h('button', {
+    class: 'icon-btn sound', type: 'button', 'aria-label': `${text} 발음 듣기`,
+    onclick: async (e) => {
+      e.stopPropagation();
+      btn.setAttribute('aria-busy', 'true');   // 소리를 만드는 동안 깜박인다
+      await speak(text, pos);
+      btn.removeAttribute('aria-busy');
+    },
+  }, icon('sound'));
+  return btn;
+}
 
 export function starButton(on, toggle) {
   const btn = h('button', {
@@ -211,15 +235,48 @@ export function eyeToggle(key, label, apply) {
 /** 켜고 끄는 스위치 한 줄 */
 export const toggleRow = (label, key, apply) => h('label', { class: 'switch' }, h('span', null, label),
   h('input', { type: 'checkbox', role: 'switch', checked: prefs[key], onchange: (e) => { setPref(key, e.target.checked); apply(); } }));
-/** 발음 목소리 고르기. 고르면 바로 들려준다. */
+/** 발음 목소리 고르기. 고르면 바로 들려준다. AI 목소리는 받은 기기에서만 고를 수 있다. */
 export function voiceSelect() {
-  const all = canSpeak ? speechSynthesis.getVoices() : [];
-  const list = goodVoices(all);
-  if (!list.length) return null;
-  const now = pickVoice(all, prefs.voice);
-  return h('label', { class: 'field' }, h('span', null, '발음 목소리'),
-    h('select', { onchange: (e) => { setPref('voice', e.target.value); speak('This is how I sound.'); } },
-      list.map((v) => h('option', { value: v.voiceURI, selected: v === now }, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`))));
+  const el = h('div', { class: 'field voice' });
+  const sample = () => speak('This is how I sound.');
+  const draw = () => {
+    const all = canSpeak ? speechSynthesis.getVoices() : [];
+    const now = useAi() ? prefs.voice : pickVoice(all, prefs.voice)?.voiceURI;
+    const list = [...(ai.usable() ? ai.VOICES : []), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
+    el.replaceChildren(h('span', null, '발음 목소리'),
+      list.length > 0 && h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))) || '',
+      ai.supported && aiRow() || '');
+  };
+  function aiRow() {
+    if (ai.isInstalling()) {
+      const bar = h('b');
+      const num = h('em');
+      const show = (v) => { if (!el.isConnected && v) { ai.progress.listeners.delete(show); return; } bar.style.width = `${v * 100}%`; num.textContent = `${Math.floor(v * 100)}%`; };
+      ai.progress.listeners.add(show);
+      show(ai.progress.value);
+      return h('div', { class: 'ai-voice' }, h('p', null, 'AI 목소리를 받고 있어요. 창을 닫아도 계속 받아요.'), h('span', { class: 'done-bar' }, h('i', null, bar), num));
+    }
+    if (ai.usable()) return h('button', { type: 'button', class: 'text-btn', onclick: async () => { await ai.remove(); if (ai.isAi(prefs.voice)) setPref('voice', ''); draw(); } }, 'AI 목소리 지우기');
+    const get = async () => {
+      const done = ai.install();
+      draw();
+      try {
+        await done;
+        setPref('voice', ai.VOICES[0][0]);
+        toast('AI 목소리를 쓸 수 있어요.');
+        if (el.isConnected) sample();
+      } catch (err) {
+        console.warn('AI voice install', err);
+        toast('AI 목소리를 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+      }
+      draw();
+    };
+    return h('div', { class: 'ai-voice' },
+      h('p', null, ai.gaveUp() ? '이 기기에서는 AI 목소리를 켜지 못했어요. 메모리가 모자랄 수 있어요.' : '사람처럼 읽는 AI 목소리도 있어요. 이 기기에 한 번만 받으면 돼요.'),
+      h('button', { type: 'button', class: 'btn small', onclick: get }, ai.gaveUp() ? '다시 받기' : 'AI 목소리 받기', h('small', null, '약 70MB')));
+  }
+  draw();
+  return el;
 }
 /** 오른쪽 위에 뜨는 작은 창. 바깥을 누르면 닫힌다. */
 export function popover(label, content, onclose) {

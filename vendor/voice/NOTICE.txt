@@ -1,0 +1,6 @@
+AI 목소리에 쓰는 것들
+- Kokoro-82M (hexgrad), Apache-2.0: 모델과 목소리 파일. https://huggingface.co/hexgrad/Kokoro-82M
+- misaki (hexgrad), misaki-js (Crealika), Apache-2.0: 영어 발음 사전과 규칙. https://github.com/CrealikaCom/misaki-js
+- ONNX Runtime Web (Microsoft), MIT: https://github.com/microsoft/onnxruntime
+Apache-2.0 전문: https://www.apache.org/licenses/LICENSE-2.0
+목소리 파일은 앞의 128줄만 남기고 줄였다.

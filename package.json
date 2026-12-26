@@ -13,6 +13,9 @@
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.9",
     "firebase": "^13.5.1",
+    "kokoro-js": "^1.2.1",
+    "misaki-js": "^0.2.0",
+    "onnxruntime-web": "^1.31.1",
     "read-excel-file": "^9.3.32",
     "write-excel-file": "^4.1.23"
   }

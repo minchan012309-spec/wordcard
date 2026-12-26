@@ -2,7 +2,7 @@
 const CACHE = 'wordcard-v1';
 const FILES = [
   './', 'css/app.css', 'css/print.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/main.js', 'js/ui.js', 'js/motion.js', 'js/voice.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/firebase-config.js', 'js/word.js',
+  'js/main.js', 'js/ui.js', 'js/motion.js', 'js/voice.js', 'js/ai-voice.js', 'js/voice-worker.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/firebase-config.js', 'js/word.js',
   'js/importer.js', 'js/quiz.js', 'js/exam.js', 'js/prompt.js', 'js/sample.js', 'js/scope.js', 'js/marks.js', 'js/marker.js',
   'js/views/home.js', 'js/views/manage.js', 'js/views/import.js', 'js/views/deck.js', 'js/views/study.js', 'js/views/print.js', 'js/views/account.js',
   'vendor/firebase.js', 'vendor/excel.js', 'assets/wordcard-template.xlsx',
@@ -19,8 +19,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // 글꼴은 바뀌지 않으니 저장본을 먼저 쓴다.
-  e.respondWith(url.pathname.includes('/fonts/') ? cacheFirst(e.request) : networkFirst(e.request));
+  // 글꼴과 AI 목소리 파일은 바뀌지 않으니 저장본을 먼저 쓴다. (목소리 파일을 바꾸면 폴더 이름도 바꿔야 한다)
+  e.respondWith(/\/fonts\/|\/vendor\/voice\//.test(url.pathname) ? cacheFirst(e.request) : networkFirst(e.request));
 });
 
 async function cacheFirst(req) { return (await caches.match(req)) || save(req, await fetch(req)); }
