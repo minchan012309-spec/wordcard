@@ -37,7 +37,6 @@ mark { background: none; color: inherit; }
 .p-range { color: var(--pen); }
 .p-head > div { flex: none; display: grid; gap: 1.6mm; justify-items: end; font-size: 9.5pt; line-height: 1.3; color: #5b6472; }
 .p-head p { display: flex; justify-content: flex-end; gap: 1.4mm; width: 34mm; }
-.p-head p:not(:has(.rule)) { width: auto; white-space: nowrap; }
 .p-head .rule { flex: 1; }
 .paper footer { display: flex; justify-content: space-between; height: 7mm; padding-top: 3.4mm; font-size: 8pt; line-height: 1; color: #9298a3; }
 
@@ -47,41 +46,35 @@ mark { background: none; color: inherit; }
 .b-col { flex: 1 1 0; min-width: 0; height: 100%; }
 .b-col.full { display: flex; flex-direction: column; }
 .b-col.full > .entry { flex: 1 0 auto; }
-.entry { --word: 1.34em; --no: 8mm; display: grid; grid-template-columns: var(--no) minmax(0, 1fr); align-items: baseline; align-content: center; padding: 2.2mm 0; border-bottom: .2mm solid #d5d8de; }
+.entry { display: grid; grid-template-columns: 8mm 40mm minmax(0, 1fr); align-items: baseline; align-content: center; padding: 2.5mm 0; border-bottom: .2mm solid var(--hair); }
 .b-no { font-size: 8pt; color: #9298a3; font-variant-numeric: tabular-nums; }
-/* 왼쪽은 단어와 뜻, 오른쪽은 예문 */
-.b-sense { display: grid; grid-template-columns: 88mm minmax(0, 1fr); gap: 0 4mm; align-items: baseline; }
-.b-sense + .b-sense { margin-top: 1.7mm; padding-top: 1.7mm; border-top: .2mm solid #eef0f3; }
-/* 유의어·반의어도 표제어와 같은 칸의 한 줄이다. 꽉 차 보이지 않게 얇은 회색에 1pt 작다. */
-.b-row { display: grid; grid-template-columns: 38mm minmax(0, 1fr); align-items: baseline; position: relative; padding: .3mm 0; }
-.b-row strong { font-weight: 600; font-size: var(--word); line-height: 1.3; letter-spacing: -.01em; overflow-wrap: normal; padding-right: 2mm; }
-.b-row strong.xlong { font-size: calc(var(--word) * .88); }
-.b-row:is(.syn, .ant) strong { font-size: calc(var(--word) - 1pt); font-weight: 400; color: #6b7280; }
-.b-row:is(.syn, .ant) strong.xlong { font-size: calc((var(--word) - 1pt) * .88); }
-.b-row strong.again { color: #b4b9c2; font-weight: 400; }
-.b-row:is(.syn, .ant)::before { position: absolute; left: calc(var(--no) * -1); top: .3mm; font-size: 1.1em; font-weight: 600; line-height: calc(1.3em * 1.23 / 1.1); }
-.syn::before { content: "="; color: var(--pen); }
-.ant::before { content: "↔"; color: #d6372e; }
-.b-same { font-size: 1.04em; color: #9298a3; }
-.b-row .rule { width: 32mm; border-color: #aab0bb; }
-.entry .rule.long { border: 0; }
-.b-ko { display: flex; align-items: baseline; font-size: 1.12em; line-height: 1.45; font-weight: 600; color: #2a303b; }
+.entry strong { font-weight: 600; font-size: 1.36em; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; padding-right: 2mm; }
+.entry strong.xlong { font-size: 1.2em; }
+.entry > .rule, .entry .rule.long { border: 0; }
+.b-ko { display: flex; align-items: baseline; font-size: 1.18em; line-height: 1.45; font-weight: 600; color: #2a303b; }
 .b-ko > :is(i, .pos) { flex: none; }
 .b-ko i { width: 3.6mm; font-style: normal; font-weight: 400; font-size: .9em; color: #9298a3; }
 .paper .pos { min-width: 1.75em; margin-right: 1.6mm; padding: 0 .3em; border: .2mm solid #a4aab5; border-radius: .5mm; color: #5b6472; font: 600 .68em/1.45 var(--print-font), sans-serif; text-align: center; transform: translateY(-.12em); }
+.b-sense > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5mm; }
+.b-rel { display: flex; flex-wrap: wrap; gap: 0 4mm; font-weight: 600; line-height: 1.5; }
+.b-rel i { font-style: normal; font-weight: 400; margin-right: .9mm; }
+.b-rel .syn { color: var(--pen); }
+.b-rel .ant { color: #d6372e; }
 .b-ex { line-height: 1.45; color: #2a303b; }
 .b-ex b { font-weight: 600; background: #fff0a3; }
 .b-ex small { display: block; font-size: .93em; color: #7b8290; }
-.b-exs > * + * { margin-top: .8mm; }
-.b-more { white-space: pre-line; font-size: .93em; color: #5b6472; }
-/* 예문이 없거나 단이 좁으면 예문 자리를 아래로 내린다 */
-:is(.no-ex, .c2, .c3, .c4) .b-sense { display: block; }
-:is(.no-ex, .c2, .c3, .c4) .b-exs { margin-top: .8mm; }
-.c2 .entry { --word: 1.24em; }
-.c2 .b-row { grid-template-columns: 34mm minmax(0, 1fr); }
-:is(.c3, .c4) .entry { --word: 1.16em; --no: 6.5mm; padding: 2mm 0; }
-:is(.c3, .c4) .b-row { display: block; }
-:is(.c3, .c4) .b-same:not(:has([data-f])) { display: none; }
+.b-ex + .b-ex { margin-top: .8mm; }
+.b-sense > div + div { margin-top: .8mm; }
+.b-sense + .b-sense { margin-top: 2mm; }
+.b-more { white-space: pre-line; font-size: .93em; color: #5b6472; margin-top: 1mm !important; }
+.no-ex .entry { min-height: 9.6mm; }
+.c2 .entry { grid-template-columns: 8mm 35mm minmax(0, 1fr); }
+.c2 .entry strong { font-size: 1.22em; } .c2 .entry strong.xlong { font-size: 1.05em; }
+.c2 .b-ko { font-size: 1.12em; font-weight: 400; }
+/* 한 단이 좁으면 표제어 아래에 뜻과 예문을 놓는다 */
+:is(.c2.has-ex, .c3, .c4) .entry { grid-template-columns: 7mm minmax(0, 1fr); padding: 2.1mm 0; }
+:is(.c2.has-ex, .c3, .c4) .b-body { grid-column: 2; }
+:is(.c3, .c4) .entry strong { font-size: 1.2em; }
 :is(.c3, .c4) .b-ko { font-size: 1.05em; }
 
 /* 시험지: 줄의 밑줄이 곧 답 쓰는 자리다 */
