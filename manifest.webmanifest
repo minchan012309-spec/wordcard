@@ -1,7 +1,7 @@
 {
-  "name": "단단",
-  "short_name": "단단",
-  "description": "단어를 단단하게. 엑셀로 만드는 나만의 단어장",
+  "name": "SSOK",
+  "short_name": "SSOK",
+  "description": "머릿속에 쏙 들어가는 단어장. 엑셀로 만들고, 카드로 외워요",
   "lang": "ko",
   "id": "./",
   "start_url": "./",

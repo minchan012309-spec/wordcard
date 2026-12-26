@@ -32,8 +32,8 @@ const loginButton = (before) => h('button', {
 export const loginView = () => h('main', { class: 'login' },
   h('div', null,
     h('img', { src: 'icons/icon.svg', alt: '', width: '72', height: '72' }),
-    h('h1', null, '단단'),
-    h('p', null, '단어를 단단하게. 로그인하면 폰과 PC에서 이어서 외울 수 있어요.')),
+    h('h1', null, 'SSOK'),
+    h('p', null, '머릿속에 쏙 들어가는 단어장이에요. 로그인하면 폰과 PC에서 이어서 외울 수 있어요.')),
   h('div', null, loginButton(),
     h('button', { class: 'text-btn', type: 'button', onclick: () => { sessionStorage.setItem(GUEST, '1'); refresh(); } }, '로그인 없이 쓰기')));
 
