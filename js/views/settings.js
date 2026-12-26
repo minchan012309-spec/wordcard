@@ -19,7 +19,7 @@ export function settingsView() {
   const logout = async () => {
     if (!await ask('로그아웃하면 이 기기에 저장된 사본이 지워집니다. 서버의 단어장과 기록은 그대로 있고, 다시 로그인하면 돌아옵니다.', '로그아웃')) return;
     if (await signOut()) return;
-    if (await ask('아직 서버에 올리지 못한 기록이 있어요. 지금 로그아웃하면 그 기록은 사라집니다.', '버리고 로그아웃', { danger: true })) await signOut(true);
+    if (await ask('아직 서버에 올리지 못한 기록이 있어요. 지금 로그아웃하면 그 기록은 사라집니다.', '버리고 로그아웃')) await signOut(true);
   };
   return h('div', null, topbar('설정', '/'), h('main', { class: 'page settings' },
     h('section', { class: 'panel' }, h('h2', null, '폰과 PC 연동'),

@@ -59,7 +59,7 @@ export function home(folderId = '') {
     if (name && name !== folder.name) { store.updateFolder(folderId, { name }); refresh(); }
   };
   const remove = async () => {
-    if (!await ask(`'${folder.name}' 폴더를 지울까요? 안에 있는 단어장 ${decks.length}개는 지워지지 않고 폴더 밖으로 나옵니다.`, '폴더 지우기', { danger: true })) return;
+    if (!await ask(`'${folder.name}' 폴더를 지울까요? 안에 있는 단어장 ${decks.length}개는 지워지지 않고 폴더 밖으로 나옵니다.`, '폴더 지우기')) return;
     store.deleteFolder(folderId);
     go('/');
   };
@@ -67,7 +67,7 @@ export function home(folderId = '') {
 
   return h('div', null,
     topbar(folder ? folder.name : '내 단어장', folder ? '/' : null,
-      folder ? [h('button', { class: 'text-btn', type: 'button', onclick: rename }, '이름 변경'), h('button', { class: 'text-btn ', type: 'button', onclick: remove }, '지우기')]
+      folder ? [h('button', { class: 'text-btn', type: 'button', onclick: rename }, '이름 변경'), h('button', { class: 'text-btn', type: 'button', onclick: remove }, '지우기')]
         : [h('a', { class: 'sync-chip', href: '#/settings', 'data-status': state().status }, syncLabel()),
           h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': '설정' }, icon('gear'))]),
     h('main', { class: 'page' },

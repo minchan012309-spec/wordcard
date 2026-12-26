@@ -1,7 +1,8 @@
-import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, segment, lengthClass, refresh } from '../ui.js';
+import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, eyeToggle, lengthClass, refresh } from '../ui.js';
 import * as store from '../store.js';
 import { emptyWord, parseSenses, parseRelated, parseExamples, parseLevel, formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
 import { groupsOf, scopeOf, setScope, scopedWords } from '../scope.js';
+import { moveMarks } from '../marks.js';
 import { manageDeck } from './manage.js';
 
 const STAGES = [['s1', '1 암기', '뜻 떠올리기'], ['s2', '2 리콜', '뜻 고르기'], ['s3', '3 스펠', '철자 쓰기']];
@@ -16,7 +17,7 @@ export function deckView(id) {
   const list = h('ol', { class: 'words' });
 
   function drawList() {
-    list.className = `words ${view.detail}`;
+    list.className = `words ${view.detail} ${prefs.listKo ? '' : 'no-ko'}`;
     // 번호는 지금 보는 범위의 맨 위부터 1번이다. 걸러 봐도 번호는 그대로다.
     const shown = words.map((w, i) => ({ ...w, index: i + 1 })).filter((w) => {
       const p = store.wordProgress(id, w.id);
@@ -58,7 +59,7 @@ export function deckView(id) {
   drawList();
 
   return h('div', null,
-    topbar(d.name, store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(d) }, '관리')),
+    topbar(editableTitle(d.name, '단어장 이름', (name) => { store.updateDeck(id, { name }); toast('단어장 이름을 바꿨어요.'); refresh(); }), store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(store.deck(id)) }, '관리')),
     h('main', { class: 'page deck' },
       h('aside', { class: 'deck-side' },
         groups.length > 1 && rangePicker(d, groups),
@@ -76,7 +77,8 @@ export function deckView(id) {
         h('div', { class: 'filters' },
           segment('보기', view.detail, [['full', '자세히'], ['brief', '단어와 뜻만']], (v) => { view.detail = v; drawList(); }),
           segment('가리기', view.cover, [['none', '모두 보기'], ['meaning', '뜻 가리기'], ['word', '단어 가리기']], (v) => { view.cover = v; drawList(); }),
-          segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; drawList(); })),
+          segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; drawList(); }),
+          eyeToggle('listKo', '예문 해석', drawList)),
         list,
         h('a', { class: 'btn add', href: `#/d/${id}/edit/new` }, icon('plus'), '단어 추가'))));
 }
@@ -120,6 +122,8 @@ export function editView(id, wordId) {
       const now = store.deck(id)?.words;    // 고치는 동안 다른 기기에서 바뀐 단어장을 덮지 않게 다시 읽는다
       if (!now) { toast('다른 기기에서 이 단어장이 삭제됐어요.'); go('/'); return; }
       store.updateDeck(id, { words: now.some((x) => x.id === next.id) ? now.map((x) => (x.id === next.id ? next : x)) : [...now, next] });
+      const { marks } = w.id ? store.wordProgress(id, w.id) : {};
+      if (marks?.length) store.setMarks(id, { [w.id]: moveMarks(marks, w, next) });
       go(`/d/${id}`);
     },
   },
@@ -133,8 +137,8 @@ export function editView(id, wordId) {
   h('div', { class: 'pair' }, field('derived', '파생어·참고어', w.derived, { rows: '2' }), field('origin', '어원', w.origin, { rows: '2' })),
   h('div', { class: 'row' }, h('button', { class: 'btn primary' }, '저장'),
     w.id && h('button', {
-      class: 'btn ', type: 'button', onclick: async () => {
-        if (!await ask(`'${w.word}'을(를) 단어장에서 지울까요?`, '지우기', { danger: true })) return;
+      class: 'btn', type: 'button', onclick: async () => {
+        if (!await ask(`'${w.word}'을(를) 단어장에서 지울까요?`, '지우기')) return;
         store.updateDeck(id, { words: store.deck(id).words.filter((x) => x.id !== w.id) });
         go(`/d/${id}`);
       },

@@ -181,6 +181,14 @@ export function setStar(deckId, wordId, star) {
   saveWords(deckId, { [wordId]: { ...p, star, starAt: after(p.starAt) } });
 }
 
+/** 칠한 표시를 저장한다. changed = { 단어 id: 표시 목록 } */
+export function setMarks(deckId, changed) {
+  saveWords(deckId, Object.fromEntries(Object.entries(changed).map(([id, marks]) => {
+    const p = wordProgress(deckId, id);
+    return [id, { ...p, marks, marksAt: after(p.marksAt) }];
+  })));
+}
+
 export function recordStudy(deckId, wordId, change) {
   const p = wordProgress(deckId, wordId);
   saveWords(deckId, { [wordId]: { ...p, ...change, at: after(p.at) } });

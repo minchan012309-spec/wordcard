@@ -1,8 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSpelling, makeChoices, pickQuestions, LoopQueue } from '../js/quiz.js';
+import { checkSpelling, checkMeaning, makeChoices, pickQuestions, LoopQueue } from '../js/quiz.js';
 import { sections } from '../js/scope.js';
+import { applyMark, pieces, moveMarks, fieldsOf } from '../js/marks.js';
 import { mergeDeck, mergeProgress, mergeWord, emptyWordProgress, same } from '../js/merge.js';
+
+test('뜻 쓰기 채점: 뜻 하나만 맞아도 정답, 괄호와 대괄호는 너그럽게', () => {
+  const w = (...ko) => ({ senses: ko.map((k, i) => ({ n: i + 1, pos: '동', ko: k })) });
+  assert.ok(checkMeaning(w('버리다, 떠나다', '포기하다, 단념하다'), '포기하다'));
+  assert.ok(checkMeaning(w('버리다, 떠나다'), ' 떠나다 '));
+  assert.ok(checkMeaning(w('(진행) 절차, 순서; 처리 (방식)'), '절차'));
+  assert.ok(checkMeaning(w('번역[통역]하다'), '통역하다'));
+  assert.ok(checkMeaning(w('번역[통역]하다'), '번역하다'));
+  assert.ok(!checkMeaning(w('버리다, 떠나다'), '설득하다'));
+  assert.ok(!checkMeaning(w('버리다, 떠나다'), ''));
+  assert.ok(!checkMeaning(w('버리다, 떠나다'), ', /'));
+});
 
 test('스펠 채점: 대소문자·공백·괄호·빗금은 너그럽게, 철자는 엄격하게', () => {
   assert.ok(checkSpelling('give up', ' Give  up '));
@@ -57,11 +70,11 @@ test('객관식: 유의어와 뜻이 같은 단어는 오답 보기에서 뺀다
   assert.equal(makeChoices(target, [target]).length, 1);
 });
 
-test('학습 구간: 10개씩, 자투리는 마지막 구간에 합친다', () => {
+test('학습 구간: 10개씩, 나머지는 마지막 구간', () => {
   const words = (n) => Array.from({ length: n }, (_, i) => i + 1);
   const cut = (n, size) => sections(words(n), size).map((s) => [s.from, s.to]);
   assert.deepEqual(cut(47, 10), [[1, 10], [11, 20], [21, 30], [31, 40], [41, 47]]);
-  assert.deepEqual(cut(23, 10), [[1, 10], [11, 23]]);
+  assert.deepEqual(cut(23, 10), [[1, 10], [11, 20], [21, 23]]);
   assert.deepEqual(cut(10, 10), [[1, 10]]);
   assert.deepEqual(cut(47, 0), [[1, 47]]);
   for (const n of [1, 9, 11, 13, 14, 31, 100]) {
@@ -81,4 +94,37 @@ test('테스트 순서: 랜덤, 단어장 순서, 북마크 우선', () => {
     assert.equal(new Set(got).size, 10);
   }
   assert.deepEqual(pickQuestions(words, 'random', 0, star).sort((a, b) => a - b), words);
+});
+
+test('칠하기: 겹치면 바꾸고, 다른 종류는 겹치고, 같은 것을 다시 칠하면 벗긴다', () => {
+  const text = 'The quick brown fox';
+  const show = (marks) => pieces(text, marks, 'en0').filter((p) => p.styles.length).map((p) => `${p.text}:${p.styles.join('+')}`);
+  let m = applyMark([], 'en0', text, 4, 15, 'hy');
+  assert.deepEqual(show(m), ['quick brown:hy']);
+  m = applyMark(m, 'en0', text, 10, 15, 'hg');
+  assert.deepEqual(show(m), ['quick :hy', 'brown:hg']);
+  m = applyMark(m, 'en0', text, 4, 9, 'cr');
+  assert.deepEqual(show(m), ['quick:cr+hy', ' :hy', 'brown:hg']);
+  assert.deepEqual(show(applyMark(m, 'en0', text, 10, 15, 'hg')), ['quick:cr+hy', ' :hy']);
+  assert.deepEqual(show(applyMark(m, 'en0', text, 6, 12, null)), ['qu:cr+hy', 'own:hg']);
+  assert.deepEqual(show(applyMark(applyMark([], 'en0', text, 0, 3, 'hy'), 'en0', text, 3, 9, 'hy')), ['The quick:hy']);
+  assert.equal(pieces(text, m, 'en0').map((p) => p.text).join(''), text);
+  assert.deepEqual(pieces(text, m, 'ex0').map((p) => p.styles), [[]]);
+});
+
+test('칠한 표시는 단어를 고쳐도 같은 글자를 따라간다', () => {
+  const w = { word: 'run', senses: [{ n: 1, pos: '동', ko: '달리다' }], syn: [], ant: [], ex: [{ n: 0, en: 'I run home.', ko: '' }, { n: 0, en: 'They run a shop.', ko: '' }], derived: '', origin: '' };
+  assert.equal(fieldsOf(w).en1, 'They run a shop.');
+  const marks = [{ f: 'en1', s: 5, t: 'run', c: 'hy' }, { f: 'en0', s: 6, t: 'home', c: 'cr' }, { f: 'ko1', s: 0, t: '달리다', c: 'u' }];
+  const next = { ...w, senses: [{ n: 1, pos: '동', ko: '빨리 달리다' }], ex: [{ n: 0, en: 'We run daily.', ko: '' }, w.ex[1]].toReversed() };
+  assert.deepEqual(moveMarks(marks, w, next), [{ f: 'en0', s: 5, t: 'run', c: 'hy' }, { f: 'ko1', s: 3, t: '달리다', c: 'u' }]);
+});
+
+test('칠한 표시는 학습 기록, 북마크와 따로 합쳐진다', () => {
+  const base = emptyWordProgress();
+  const a = { ...base, marks: [{ f: 'word', s: 0, t: 'a', c: 'hy' }], marksAt: 5, at: 1 };
+  const b = { ...base, s1: true, at: 9, star: true, starAt: 9 };
+  for (const m of [mergeWord(a, b), mergeWord(b, a)]) assert.deepEqual([m.marks, m.s1, m.star], [a.marks, true, true]);
+  assert.deepEqual(mergeWord(a, { ...base, marks: [], marksAt: 6 }).marks, []);
+  assert.equal('marks' in mergeWord(b, base), false);
 });

@@ -37,8 +37,10 @@ function render() {
   scrollTo(0, same ? y : 0);
 }
 
-// 다른 기기에서 온 내용은 목록 화면에만 바로 반영한다. 공부하는 중에는 화면을 바꾸지 않는다.
-const renderIfLive = () => { if (current?.live && !document.querySelector('dialog[open]')) render(); };
+// 다른 기기에서 온 내용은 목록 화면에만 바로 반영한다.
+// 공부하는 중이나 제목을 고치는 중에는 화면을 바꾸지 않는다.
+const busy = () => document.querySelector('dialog[open], .title-input');
+const renderIfLive = () => { if (current?.live && !busy()) render(); };
 
 addEventListener('hashchange', render);
 store.onChange((type) => {

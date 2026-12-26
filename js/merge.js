@@ -2,7 +2,7 @@
 //
 // 단어장(deck)    : 통째로, 더 나중에 고친 쪽을 남긴다. 삭제도 '고친 것'으로 친다.
 // 학습기록(progress): 단어 하나하나를 따로 비교해, 더 나중에 학습한 쪽을 남긴다.
-//                    북마크는 학습과 별개로 비교한다.
+//                    북마크와 칠한 표시는 학습과 별개로 비교한다.
 
 export const emptyWordProgress = () => ({
   star: false, starAt: 0,
@@ -20,7 +20,9 @@ export function mergeWord(a, b) {
   if (!b) return a;
   const study = (b.at || 0) > (a.at || 0) ? b : a;
   const star = (b.starAt || 0) > (a.starAt || 0) ? b : a;
+  const marked = (b.marksAt || 0) > (a.marksAt || 0) ? b : a;
   return {
+    ...(marked.marksAt && { marks: marked.marks, marksAt: marked.marksAt }),
     star: !!star.star, starAt: star.starAt || 0,
     s1: !!study.s1, s2: !!study.s2, s3: !!study.s3,
     wrong: study.wrong || 0, at: study.at || 0,

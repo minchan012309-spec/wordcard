@@ -1,7 +1,10 @@
 // A4 인쇄. 화면에서 종이 그대로 미리 보고, 보이는 대로 인쇄한다.
 import { h, topbar, segment, markHeadword, lengthClass, posMark } from '../ui.js';
 import * as store from '../store.js';
-import { bySense } from '../word.js';
+import { bySense, relText } from '../word.js';
+import { headwordPattern } from '../importer.js';
+import { pieces } from '../marks.js';
+import { enableMarks } from '../marker.js';
 import { buildExam, wordBank, fitCounts, firstLetters } from '../exam.js';
 import { groupsOf, scopeOf } from '../scope.js';
 import { missing } from './deck.js';
@@ -9,7 +12,7 @@ import { missing } from './deck.js';
 const KEY = 'wordcard:print';
 const DEFAULTS = {
   font: 'Pretendard',
-  book: { cols: 1, size: 9, hide: 'none', show: { rel: true, ex: true, exKo: true, derived: false, origin: false } },
+  book: { cols: 'auto', size: 9, hide: 'none', show: { rel: true, ex: true, exKo: true, derived: false, origin: false } },
   exam: { size: 8.5, meaning: 30, syn: 20, ant: 10, cloze: 14, pages: 'both' },
 };
 function loadOptions() {
@@ -20,6 +23,15 @@ function loadOptions() {
     book: { ...DEFAULTS.book, ...saved.book, show: { ...DEFAULTS.book.show, ...saved.book?.show } },
     exam: { ...DEFAULTS.exam, ...saved.exam },
   };
+}
+
+/** 이어진 범위는 처음과 끝만 쓴다: Day 03, Day 04, Day 05 → Day 03-05 */
+export function shortRange(picked, all) {
+  const at = all.indexOf(picked[0]);
+  if (picked.length < 2 || picked.some((g, i) => all[at + i] !== g)) return picked.join(', ');
+  const prefix = /^\D*/.exec(picked[0])[0];
+  const last = picked.at(-1);
+  return `${picked[0]}-${prefix && last.startsWith(prefix) ? last.slice(prefix.length) : last}`;
 }
 
 export function printView(id, kind) {
@@ -41,7 +53,7 @@ export function printView(id, kind) {
   const words = () => { const all = inGroups(); return all.slice(from - 1, to || all.length); };
   const rangeText = () => {
     const all = inGroups();
-    const base = groups.length ? groups.filter((g) => picked.has(g)).join(', ') : '';
+    const base = shortRange(groups.filter((g) => picked.has(g)), groups);
     const last = Math.min(to || all.length, all.length);
     return from > 1 || last < all.length ? `${base} ${from}~${last}번째`.trim() : base;
   };
@@ -56,7 +68,7 @@ export function printView(id, kind) {
     const host = h('div', { class: 'measure', 'aria-hidden': 'true' });
     document.body.append(host);
     try {
-      const ctx = { host, title, range: rangeText(), words: words(), font: options.font, o };
+      const ctx = { id, host, title, range: rangeText(), words: words(), font: options.font, o };
       if (!ctx.words.length) { sheets.replaceChildren(); note.textContent = '이 범위에 단어가 없어요.'; return; }
       if (kind === 'book') {
         const pages = layoutBook(ctx);
@@ -73,6 +85,7 @@ export function printView(id, kind) {
     } finally { host.remove(); }
   }
   const redraw = () => { exam = null; render(); };
+  if (kind === 'book') enableMarks(sheets, id, render);
 
   // 넓은 화면에서는 두 장을 나란히, 좁은 화면에서는 한 장을 줄여서 보여준다. 인쇄에는 영향이 없다.
   function scale() {
@@ -103,14 +116,16 @@ export function printView(id, kind) {
 
   const controls = h('aside', { class: 'controls' },
     h('button', { class: 'btn primary wide', type: 'button', onclick: () => window.print() }, '인쇄 또는 PDF 저장'), note,
-    field('제목', h('input', { type: 'text', value: title, maxlength: '80', oninput: (e) => { title = e.target.value; render(); } })),
+    field('제목', h('input', { type: 'text', id: 'print-title', value: title, maxlength: '80', oninput: (e) => { title = e.target.value; render(); } })),
     groups.length > 0 && group('범위', h('div', { class: 'checks' }, groups.map((g) => check(g, picked.has(g), (on) => { on ? picked.add(g) : picked.delete(g); resetRange(); })))),
     group(groups.length ? '그중 몇 번째 단어부터 몇 번째까지' : '몇 번째 단어부터 몇 번째까지', h('div', { class: 'range' }, fromInput, '~', toInput)),
-    group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지']], (v) => { options.font = v; render(); })),
+    group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지'], ['SUIT', '수트']], (v) => { options.font = v; render(); })),
     kind === 'book' ? [
-      group('한 줄에 단어 수', segment('한 줄에 단어 수', o.cols, [1, 2, 3, 4].map((n) => [n, `${n}개`]), (v) => { o.cols = v; render(); })),
+      group('한 줄에 단어 수', segment('한 줄에 단어 수', o.cols, [['auto', '자동'], ...[1, 2, 3, 4].map((n) => [n, `${n}개`])], (v) => { o.cols = v; render(); })),
+      h('p', { class: 'hint' }, '자동은 예문이 있으면 1개, 없으면 2개로 맞춰요.'),
       number('글자 크기 (pt)', o.size, 6, 14, (v) => { o.size = v; render(); }, '0.5'),
       group('가리기', segment('가리기', o.hide, [['none', '없음'], ['meaning', '뜻 빈칸'], ['word', '단어 빈칸']], (v) => { o.hide = v; render(); })),
+      h('p', { class: 'hint' }, '미리보기에서 글자를 선택하면 형광펜과 글자색을 칠할 수 있어요.'),
       group('넣을 내용', h('div', { class: 'checks' }, [['rel', '유의어·반의어'], ['ex', '예문'], ['exKo', '예문 해석'], ['derived', '파생어'], ['origin', '어원']]
         .map(([k, label]) => check(label, o.show[k], (on) => { o.show[k] = on; render(); })))),
     ] : [
@@ -126,88 +141,121 @@ export function printView(id, kind) {
 
 // ── 종이 ───────────────────────────────────────────────────
 
+// 미리보기의 제목을 누르면 설정의 제목 칸으로 간다.
+const focusTitle = () => { const el = document.getElementById('print-title'); el.focus(); el.select(); };
+
+// 제목 옆에 범위를 파란색으로 붙인다. 제목에 이미 범위가 적혀 있으면 되풀이하지 않는다.
+const plain = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+const paperTitle = (title, range) => h('h1', { class: 'edit-title', title: '제목 고치기', onclick: focusTitle }, title,
+  range && !plain(title).includes(plain(range)) && h('span', { class: 'p-range' }, ` ${range}`));
+const two = (n) => String(n).padStart(2, '0');
+
 const paper = ({ font, o }, cls, ...content) => h('section', { class: `paper ${cls}`, style: `--print-font:"${font}";--fs:${o.size}pt` }, content);
 
+/**
+ * 칠한 표시를 입혀 한 칸을 그리는 함수를 만든다.
+ * head를 주면 예문 속 표제어를 head(내용)으로 감싼다.
+ */
+const painter = (w, marks = []) => (field, text, head) => {
+  const draw = (from, to) => pieces(text, marks, field, from, to)
+    .map((p) => (p.styles.length ? h('mark', { class: p.styles.map((c) => `m-${c}`).join(' ') }, p.text) : p.text));
+  const m = head && headwordPattern(w.word)?.exec(text);
+  const end = m && m.index + m[0].length;
+  return h('span', { 'data-f': field }, m ? [draw(0, m.index), head(draw(m.index, end)), draw(end, text.length)] : draw(0, text.length));
+};
+
+/** 단어장. 한 단어가 한 줄이고, 줄 사이는 가는 선 하나로만 나눈다. */
 function layoutBook(ctx) {
-  const { o, words, title, range, host } = ctx;
+  const { id, o, words, title, range, host } = ctx;
+  const hasEx = o.show.ex && words.some((w) => w.ex.length);
+  // 자동: 예문이 있으면 1단, 없으면 2단
+  const count = o.cols === 'auto' ? (hasEx ? 1 : 2) : o.cols;
   const line = (cls = '') => h('span', { class: `rule ${cls}` });
   const hideWord = o.hide === 'word', hideMeaning = o.hide === 'meaning';
-  const rel = (g) => (g.syn.length || g.ant.length) && o.show.rel ? h('p', { class: 'b-rel' },
-    [['=', g.syn], ['↔', g.ant]].map(([mark, list]) => list.length > 0 && h('span', { class: mark === '=' ? 'syn' : 'ant' }, h('i', null, mark), list.map((r) => (r.note && !hideMeaning ? `${r.w} (${r.note})` : r.w)).join(', ')))) : null;
-  const examples = (g, w) => o.show.ex && g.ex.map((e) => h('p', { class: 'b-ex' },
-    h('span', null, markHeadword(e.en, w.word, (t) => (hideWord ? line('short') : h('b', null, t)))),
-    o.show.exKo && e.ko && !hideMeaning && h('small', null, e.ko)));
+  const rel = (g, paint) => (g.syn.length || g.ant.length) && o.show.rel ? h('p', { class: 'b-rel' },
+    [['syn', '='], ['ant', '↔']].map(([key, sign]) => g[key].length > 0 && h('span', { class: key }, h('i', null, sign),
+      // 뜻을 가릴 때는 우리말 풀이도 뺀다.
+      hideMeaning ? g[key].map((r) => r.w).join(', ') : paint(key + g.n, relText(g[key]))))) : null;
+  const en = (e, w, paint) => h('span', null, hideWord ? markHeadword(e.en, w.word, () => line('short')) : paint(`en${w.ex.indexOf(e)}`, e.en, (t) => h('b', null, t)));
+  const ko = (e, w, paint) => o.show.exKo && e.ko && !hideMeaning && h('small', null, paint(`ex${w.ex.indexOf(e)}`, e.ko));
 
-  const entries = words.map((w, i) => {
+  const entry = (w, i) => {
     const { senses, loose } = bySense(w);
-    const group = (g, head) => h('div', { class: 'b-sense' }, h('div', null, head, rel(g)), h('div', null, examples(g, w)));
-    const extra = loose.syn.length || loose.ant.length || loose.ex.length;
-    return h('article', { class: 'entry' },
-      h('header', null, h('span', { class: 'b-no' }, i + 1),
-        hideWord ? line() : h('strong', { class: lengthClass(w.word) }, w.word)),
-      h('div', null,
-        senses.map((s) => group(s, h('p', { class: 'b-ko' }, senses.length > 1 && h('i', null, s.n), hideMeaning ? line('long') : [posMark(s.pos), s.ko]))),
-        extra > 0 && group(loose),
-        o.show.derived && w.derived && !hideMeaning && h('p', { class: 'b-more' }, w.derived),
-        o.show.origin && w.origin && !hideMeaning && h('p', { class: 'b-more' }, w.origin)));
+    const paint = painter(w, store.wordProgress(id, w.id).marks);
+    const meaning = (s) => h('p', { class: 'b-ko' }, senses.length > 1 && h('i', null, s.n), hideMeaning ? line('long') : [posMark(s.pos), paint(`ko${s.n}`, s.ko)]);
+    const groups = [...senses, ...(loose.syn.length || loose.ant.length || loose.ex.length ? [{ n: 0, ...loose }] : [])];
+    const more = !hideMeaning && [['derived', w.derived], ['origin', w.origin]].map(([k, text]) => o.show[k] && text && h('p', { class: 'b-more' }, paint(k, text)));
+    return h('article', { class: 'entry', 'data-w': w.id }, h('span', { class: 'b-no' }, two(i + 1)),
+      hideWord ? line() : h('strong', { class: lengthClass(w.word) }, paint('word', w.word)),
+      h('div', { class: 'b-body' }, groups.map((g) => h('div', { class: 'b-sense' },
+        h('div', null, g.ko && meaning(g), rel(g, paint)),
+        o.show.ex && g.ex.length > 0 && h('div', null, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))))), more));
+  };
+  // Day가 바뀌는 자리에 제목을 넣는다. 제목만 단 끝에 남지 않게 첫 단어와 묶는다.
+  const days = new Set(words.map((w) => w.group).filter(Boolean)).size > 1;
+  const blocks = words.map((w, i) => {
+    if (!days || !w.group || words[i - 1]?.group === w.group) return entry(w, i);
+    return h('div', { class: 'b-first' }, h('h2', { class: 'b-day' }, w.group, h('small', null, `${words.filter((x) => x.group === w.group).length}단어`)), entry(w, i));
   });
 
-  const newPage = (first) => {
-    const cols = Array.from({ length: o.cols }, () => h('div', { class: 'b-col' }));
+  const newPage = () => {
+    const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
     const body = h('div', { class: 'b-cols' }, cols);
-    const page = paper(ctx, `book ${['', 'one', 'two', 'narrow', 'narrow'][o.cols]}`, first ? h('header', { class: 'p-head' }, h('h1', null, title), range && h('p', null, range)) : null, body, h('footer', null));
+    const page = paper(ctx, `book c${count} ${hasEx ? 'has-ex' : 'no-ex'}`,
+      h('header', { class: 'p-head' }, paperTitle(title, range),
+        h('div', null, h('p', null, `총 ${words.length}단어`), h('p', null, '이름', h('span', { class: 'rule' })))),
+      body, h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
     host.append(page);
-    return { page, cols, limit: body.clientHeight };
+    return { page, cols, limit: cols[0].clientHeight };
   };
   // 단어 하나가 두 단으로 쪼개지지 않게, 높이를 재면서 단을 채운다.
-  const pages = [newPage(true)];
+  const pages = [newPage()];
   let col = 0;
-  for (const entry of entries) {
+  for (const block of blocks) {
     let now = pages.at(-1);
-    now.cols[col].append(entry);
+    now.cols[col].append(block);
     if (now.cols[col].scrollHeight > now.limit && now.cols[col].children.length > 1) {
-      if (++col === o.cols) { col = 0; now = newPage(false); pages.push(now); }
-      now.cols[col].append(entry);
+      // 다 찬 단은 남는 높이를 줄마다 고르게 나눠 아래쪽 선을 맞춘다.
+      now.cols[col].lastChild.remove();
+      now.cols[col].classList.add('full');
+      if (++col === count) { col = 0; now = newPage(); pages.push(now); }
+      now.cols[col].append(block);
     }
   }
-  pages.forEach((p, i) => { p.page.querySelector('footer').textContent = pages.length > 1 ? `${i + 1} / ${pages.length}` : ''; });
+  pages.forEach((p, i) => { p.page.querySelector('footer span').textContent = `${i + 1} / ${pages.length}`; });
   return pages.map((p) => p.page);
 }
 
 function layoutExam(ctx, exam) {
   const { o, title, range, host } = ctx;
   const heads = {
-    meaning: ['다음 단어의 뜻을 쓰시오.', 'table three'],
-    syn: ['다음 단어의 유의어를 주어진 첫 글자로 시작하여 쓰시오.', 'table two'],
-    ant: ['다음 단어의 반의어를 주어진 첫 글자로 시작하여 쓰시오.', 'table two'],
+    meaning: ['다음 단어의 뜻을 쓰시오.', 'rows three'],
+    syn: ['다음 단어의 유의어를 주어진 첫 글자로 시작하여 쓰시오.', 'rows two'],
+    ant: ['다음 단어의 반의어를 주어진 첫 글자로 시작하여 쓰시오.', 'rows two'],
     cloze: ['빈칸에 들어갈 단어를 <보기>에서 골라 쓰시오. (필요하면 형태를 바꿀 것)', 'cloze'],
   };
   const letters = (text) => h('span', { class: 'letters' }, firstLetters(text).map((c) => h('span', null, c)));
   const word = (text) => h('b', { class: lengthClass(text) }, text);
-  const head = (name, total) => h('header', { class: 'x-head' },
-    h('div', { class: 'x-title' }, h('h1', null, name), range && h('p', null, range)),
-    total && [h('div', null, h('span', null, '이름')), h('div', null, h('span', null, '점수'), h('span', null, `/ ${total}`))]);
-  const span = (a, b) => (a === b ? `[${a}]` : `[${a}~${b}]`);
+  const head = (name, total) => h('header', { class: 'p-head' }, paperTitle(name, range),
+    total && h('div', null, h('p', null, '점수', h('span', { class: 'rule' }), `/ ${total}`), h('p', null, '이름', h('span', { class: 'rule' }))));
+  const span = (a, b) => (a === b ? `${a}` : `${a}~${b}`);
 
   const sheet = (counts) => {
     let no = 0;
     const section = (k, make, before) => {
       if (!counts[k]) return null;
       const first = no + 1;
-      const items = exam[k].slice(0, counts[k]).map((x) => h('li', null, h('i', null, ++no), make(x)));
-      // 표의 마지막 줄이 비지 않게 빈칸을 채운다.
-      const cols = { meaning: 3, syn: 2, ant: 2 }[k] || 1;
-      while (items.length % cols) items.push(h('li', { class: 'pad' }));
+      const items = exam[k].slice(0, counts[k]).map((x) => h('li', null, h('i', null, two(++no)), make(x)));
       return h('section', { class: 'x-part' }, h('h2', null, h('b', null, span(first, no)), ` ${heads[k][0]}`), before, h('ol', { class: heads[k][1] }, items));
     };
     const related = (x) => [word(x.word), h('div', null, x.answers.map(letters))];
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     return paper(ctx, 'exam', head(title, total),
       h('div', { class: 'x-body' },
-        section('meaning', (x) => [word(x.word), h('div')]),
+        section('meaning', (x) => word(x.word)),
         section('syn', related), section('ant', related),
         section('cloze', (x) => h('p', null, x.before, h('span', { class: 'rule' }), x.after),
-          h('div', { class: 'bank' }, h('span', null, '보 기'), h('p', null, wordBank(exam, counts.cloze).map((w) => h('span', null, w)))))));
+          h('div', { class: 'bank' }, h('span', null, '보기'), h('p', null, wordBank(exam, counts.cloze).map((w) => h('span', null, w)))))));
   };
 
   const fits = (counts) => {
@@ -224,7 +272,7 @@ function layoutExam(ctx, exam) {
     const list = (k, text) => {
       if (!counts[k]) return null;
       const first = no + 1;
-      const items = exam[k].slice(0, counts[k]).map((x) => h('li', null, h('i', null, ++no), h('p', null, text(x))));
+      const items = exam[k].slice(0, counts[k]).map((x) => h('li', null, h('i', null, two(++no)), h('p', null, text(x))));
       return h('section', { class: 'x-part' }, h('h2', null, h('b', null, span(first, no)), ` ${{ meaning: '뜻', syn: '유의어', ant: '반의어', cloze: '예문 빈칸' }[k]}`), h('ol', { class: 'key' }, items));
     };
     const related = (x) => [h('b', null, x.word), ` ${x.answers.join(', ')}`];

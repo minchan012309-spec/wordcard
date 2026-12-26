@@ -126,7 +126,7 @@ export function parseSenses(text, posText = '') {
 // ── 유의어·반의어 ─────────────────────────────────────────
 
 /** 괄호 안의 쉼표는 건드리지 않고 나눈다. 'synthesis (종합, 통합)'은 한 개다. */
-function splitTop(text) {
+export function splitTop(text) {
   const out = [''];
   let depth = 0;
   for (const c of text) {
@@ -225,6 +225,8 @@ export const formatExamplesKo = (w) => (w.ex.some((e) => e.ko) ? w.ex.map((e) =>
 export const formatLevel = (n) => (n ? '★'.repeat(n) + '☆'.repeat(3 - n) : '');
 
 // ── 화면에서 쓰는 모양 ─────────────────────────────────────
+
+export const relText = (list) => list.map((r) => (r.note ? `${r.w} (${r.note})` : r.w)).join(', ');
 
 /** 뜻마다 그 뜻의 유의어·반의어·예문을 묶는다. 번호가 없거나 안 맞는 것은 loose에 모은다. */
 export function bySense(w) {

@@ -20,12 +20,11 @@ export function sectionSize() {
 }
 export const setSectionSize = (n) => localStorage.setItem(SIZE, String(n));
 
-/** 앞에서부터 size개씩 나눈다. 나머지가 아주 적으면(1/3 이하) 마지막 구간에 합친다. */
+/** 앞에서부터 size개씩 나눈다. */
 export function sections(words, size) {
   if (!size || words.length <= size) return [{ from: 1, to: words.length, words }];
   const out = [];
   for (let i = 0; i < words.length; i += size) out.push(words.slice(i, i + size));
-  if (out.length > 1 && out.at(-1).length <= size / 3) out.push([...out.splice(-2, 1)[0], ...out.pop()]);
   let from = 1;
   return out.map((list) => { const s = { from, to: from + list.length - 1, words: list }; from += list.length; return s; });
 }

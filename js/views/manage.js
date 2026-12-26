@@ -44,8 +44,8 @@ export function manageDeck(d) {
         }),
       }, '학습 진도 되돌리기'),
       h('button', {
-        type: 'button', class: '', onclick: then(async () => {
-          if (!await ask(`'${d.name}' 단어장을 삭제할까요? 연동된 다른 기기에서도 사라지고 되돌릴 수 없습니다.`, '삭제', { danger: true })) return;
+        type: 'button', onclick: then(async () => {
+          if (!await ask(`'${d.name}' 단어장을 삭제할까요? 연동된 다른 기기에서도 사라지고 되돌릴 수 없습니다.`, '삭제')) return;
           store.deleteDeck(d.id);
           toast('단어장을 삭제했어요.');
           location.hash === '#/' ? refresh() : go('/');

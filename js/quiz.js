@@ -1,5 +1,5 @@
 // 문제 만들기와 채점. 순수 함수만 둔다.
-import { briefMeaning } from './word.js';
+import { briefMeaning, splitTop } from './word.js';
 
 export function shuffle(list, random = Math.random) {
   const a = [...list];
@@ -27,6 +27,25 @@ export function acceptedAnswers(word) {
 }
 
 export const checkSpelling = (word, input) => acceptedAnswers(word).has(norm(input));
+
+// 띄어쓰기와 부호를 빼고, 끝에 붙는 말(하다, 한, 적인 …)도 떼어 '적극적인'과 '적극적'을 같게 본다.
+const koNorm = (s) => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+const koStem = (s) => { const t = koNorm(s); const cut = t.replace(/(하는|되는|시키다|하다|되다|이다|적인|한|된|인|의|적|다)$/, ''); return cut.length >= 2 ? cut : t; };
+
+/** '약속[계약]하다' → 약속하다, 계약하다. '(진행) 절차' → 절차, 진행 절차 */
+function koForms(part) {
+  const out = [part.replace(/\([^)]*\)/g, ''), part.replace(/[()]/g, '')];
+  return out.flatMap((s) => {
+    const m = /^(.*?)(\S*)\[([^\]]+)\](.*)$/.exec(s);
+    return m ? [m[2], ...m[3].split(/[,/]/)].map((x) => `${m[1]}${x.trim()}${m[4]}`) : [s];
+  });
+}
+
+/** 우리말 뜻 채점. 여러 뜻 가운데 하나만 맞게 써도 맞다. */
+export function checkMeaning(w, input) {
+  const answers = new Set(w.senses.flatMap((s) => splitTop(s.ko)).flatMap(koForms).map(koStem).filter(Boolean));
+  return input.split(/[,;/]/).some((x) => answers.has(koStem(x)));
+}
 
 /**
  * 객관식 보기를 만든다. 뜻이 같거나 유의어인 단어는 오답 보기로 쓰지 않는다.

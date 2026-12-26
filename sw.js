@@ -3,10 +3,10 @@ const CACHE = 'wordcard-v1';
 const FILES = [
   './', 'css/app.css', 'css/print.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/main.js', 'js/ui.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/firebase-config.js', 'js/word.js',
-  'js/importer.js', 'js/quiz.js', 'js/exam.js', 'js/prompt.js', 'js/sample.js', 'js/scope.js',
+  'js/importer.js', 'js/quiz.js', 'js/exam.js', 'js/prompt.js', 'js/sample.js', 'js/scope.js', 'js/marks.js', 'js/marker.js',
   'js/views/home.js', 'js/views/manage.js', 'js/views/import.js', 'js/views/deck.js', 'js/views/study.js', 'js/views/print.js', 'js/views/settings.js',
   'vendor/firebase.js', 'vendor/excel.js', 'assets/wordcard-template.xlsx',
-  ...['Pretendard', 'Paperlogy'].flatMap((f) => ['Regular', 'SemiBold', 'Bold'].map((w) => `fonts/${f}-${w}.woff2`)),
+  ...['Pretendard', 'Paperlogy', 'SUIT'].flatMap((f) => ['Regular', 'SemiBold', 'Bold'].map((w) => `fonts/${f}-${w}.woff2`)),
 ];
 
 self.addEventListener('install', (e) => {

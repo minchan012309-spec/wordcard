@@ -1,6 +1,6 @@
 // 화면을 만드는 데 쓰는 작은 도구들. 글자는 모두 textContent로 넣어 HTML로 해석되지 않는다.
 import { headwordPattern } from './importer.js';
-import { bySense, POS_LABEL } from './word.js';
+import { bySense, relText, POS_LABEL } from './word.js';
 
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -24,6 +24,9 @@ const ICONS = {
   edit: 'M5 19l1-4L16 5l3 3L9 18z',
   folder: 'M3.500 7a1.500 1.500 0 011.500-1.500h4l2 2.500h8A1.500 1.500 0 0120.500 9.500V17a1.500 1.500 0 01-1.500 1.500H5A1.500 1.500 0 013.500 17z',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
+  check: 'M5 12.500l4.500 4.500L19 7.500',
+  eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600z',
+  eyeoff: 'M4 4l16 16M9.500 5.800A9 9 0 0112 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 01-2.700 3.400M6 7.700A16 16 0 002.500 12S6 18.500 12 18.500c1.500 0 2.800-.4 4-1',
   print: 'M7 9V4h10v5M7 17H4.500V9.500h15V17H17M7 14h10v6H7z',
 };
 export function icon(name) {
@@ -38,6 +41,33 @@ export function icon(name) {
 }
 
 export const go = (path) => { location.hash = path; };
+
+/** 누르면 그 자리에서 고칠 수 있는 제목. 엔터나 다른 곳을 누르면 저장, Esc는 취소. */
+export function editableTitle(name, label, onsave) {
+  const btn = h('button', { type: 'button', class: 'title-btn', 'aria-label': `${label} 고치기: ${name}`, onclick: edit }, h('span', null, name), icon('edit'));
+  function edit() {
+    let done = false;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      const next = input.value.trim();
+      if (ok && next && next !== name) { onsave(next); name = next; btn.firstChild.textContent = name; btn.setAttribute('aria-label', `${label} 고치기: ${name}`); }
+      input.replaceWith(btn);
+    };
+    const input = h('input', {
+      type: 'text', class: 'title-input', value: name, maxlength: '60', 'aria-label': label, onblur: () => finish(true),
+      onkeydown: (e) => {
+        if (e.isComposing) return;   // 한글 입력을 마치는 엔터는 저장으로 보지 않는다
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); btn.focus(); }
+        if (e.key === 'Escape') { finish(false); btn.focus(); }
+      },
+    });
+    btn.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+  return btn;
+}
 
 export function topbar(title, back, ...actions) {
   return h('header', { class: 'topbar' },
@@ -56,13 +86,13 @@ export function toast(message) {
 }
 
 /** 확인창. 고르면 true, 닫으면 false. */
-export function ask(message, okLabel, { danger = false } = {}) {
+export function ask(message, okLabel) {
   return new Promise((resolve) => {
     const dialog = h('dialog', { class: 'dialog', onclose: () => { dialog.remove(); resolve(dialog.returnValue === 'ok'); } },
       h('p', null, message),
       h('form', { method: 'dialog', class: 'row end' },
         h('button', { class: 'btn', value: '' }, '취소'),
-        h('button', { class: danger ? 'btn danger' : 'btn primary', value: 'ok' }, okLabel)));
+        h('button', { class: 'btn primary', value: 'ok' }, okLabel)));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -108,32 +138,48 @@ export function markHeadword(sentence, word, make) {
 
 const POS_NAME = { 명: '명사', 동: '동사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사', 대: '대명사', 감: '감탄사', 숙: '숙어' };
 export const posMark = (pos) => pos && h('span', { class: 'pos', 'aria-label': POS_NAME[pos], role: 'img' }, POS_LABEL[pos]);
-const relText = (list) => list.map((r) => (r.note ? `${r.w} (${r.note})` : r.w)).join(', ');
 /** 유의어는 '=', 반의어는 '↔'로 구분한다. */
-export const relatedLine = ({ syn, ant }) => (syn.length || ant.length) ? h('p', { class: 'related' },
-  syn.length ? h('span', { class: 'syn' }, h('i', { title: '유의어', role: 'img', 'aria-label': '유의어' }, '='), relText(syn)) : null,
-  ant.length ? h('span', { class: 'ant' }, h('i', { title: '반의어', role: 'img', 'aria-label': '반의어' }, '↔'), relText(ant)) : null) : null;
+const relatedLine = (g) => (g.syn.length || g.ant.length) ? h('p', { class: 'related' },
+  [['syn', '유의어', '='], ['ant', '반의어', '↔']].map(([key, name, sign]) => g[key].length > 0 && h('span', { class: key },
+    h('i', { title: name, role: 'img', 'aria-label': name }, sign), relText(g[key])))) : null;
 
 /**
  * 뜻마다 유의어·반의어·예문을 묶어 보여준다. 리스트와 카드가 함께 쓴다.
  * @param cover (종류, 내용) => 가릴 때 감싸는 함수. 종류는 'word' 또는 'meaning'
  */
-export function senseList(w, { cover = (_, c) => c, examples = true } = {}) {
+export function senseList(w, { cover = (_, c) => c } = {}) {
   const { senses, loose } = bySense(w);
   const example = (e) => h('p', { class: 'example' },
     h('span', { class: 'en' }, markHeadword(e.en, w.word, (t) => h('b', null, cover('word', t)))),
-    e.ko && h('small', null, cover('meaning', e.ko)));
+    e.ko && h('small', { class: 'ex-ko' }, h('span', null, cover('meaning', e.ko))));
   const group = (g, head) => h('div', { class: 'sense' },
     h('div', { class: 's-def' }, head, relatedLine(g)),
-    examples && g.ex.length > 0 && h('div', { class: 's-ex' }, g.ex.map(example)));
+    g.ex.length > 0 && h('div', { class: 's-ex' }, g.ex.map(example)));
   const extra = loose.syn.length || loose.ant.length || loose.ex.length;
   return h('div', { class: 'senses' },
     senses.length ? senses.map((s) => group(s, h('p', { class: 'meaning' },
       senses.length > 1 && h('i', { class: 'sense-no' }, s.n),
       posMark(s.pos),
-      cover('meaning', s.ko)))) : h('p', { class: 'meaning' }, '뜻 없음'),
+      h('span', { class: 'ko' }, cover('meaning', s.ko))))) : h('p', { class: 'meaning' }, '뜻 없음'),
     extra > 0 && group(loose));
 }
+
+// ── 보기 설정 ── 기기마다 기억한다.
+const PREFS = 'wordcard:view';
+/** ex 예문, ko 예문 해석(학습), listKo 예문 해석(단어장), write 스펠에서 쓸 것 */
+export const prefs = { ex: true, ko: false, listKo: true, write: 'en' };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
+export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
+
+/** 눈 모양 단추. 켜면 보이고 끄면 숨긴다. */
+export function eyeToggle(key, label, apply) {
+  const btn = h('button', { type: 'button', class: 'eye', onclick: () => { setPref(key, !prefs[key]); draw(); apply(); } });
+  const draw = () => { btn.replaceChildren(icon(prefs[key] ? 'eye' : 'eyeoff'), label, h('span', null, prefs[key] ? '보임' : '숨김')); btn.setAttribute('aria-pressed', String(prefs[key])); };
+  draw();
+  return btn;
+}
+// 해석을 숨겼을 때는 가려진 해석을 눌러 그 문장만 볼 수 있다.
+document.addEventListener('click', (e) => { e.target.closest?.('.no-ko .ex-ko')?.classList.toggle('peek'); });
 
 /** 이름 하나를 묻는 창. 취소하면 null. */
 export function askName(label, value, okLabel) {
