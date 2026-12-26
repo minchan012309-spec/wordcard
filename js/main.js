@@ -79,4 +79,6 @@ try {
   app.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'empty' }, h('h2', null, '저장소를 열지 못했어요'),
     h('p', null, '시크릿 모드이거나 저장 공간이 부족할 수 있어요. 일반 창에서 다시 열어 주세요.'))));
 }
+// 홈 화면에 추가해 앱처럼 열었을 때는 저장한 단어장을 브라우저가 임의로 지우지 않게 한다.
+if (matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((err) => console.error(err));

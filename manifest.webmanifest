@@ -3,6 +3,7 @@
   "short_name": "워드카드",
   "description": "엑셀로 만드는 나만의 단어장",
   "lang": "ko",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
