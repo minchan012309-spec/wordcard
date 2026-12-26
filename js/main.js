@@ -1,4 +1,4 @@
-import { h, toast, setKeys } from './ui.js';
+import { h, toast, setKeys, setCorner } from './ui.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { home } from './views/home.js';
@@ -6,13 +6,12 @@ import { importView, openDropped } from './views/import.js';
 import { deckView, editView, missing } from './views/deck.js';
 import { cardsView, learnView, testView } from './views/study.js';
 import { printView } from './views/print.js';
-import { settingsView } from './views/settings.js';
+import { accountButton, loginNeeded, loginView } from './views/account.js';
 
 const ROUTES = [
   [/^\/?$/, home],
   [/^\/f\/([\w-]+)$/, home],
   [/^\/import(?:\/([\w-]+))?$/, importView],
-  [/^\/settings$/, settingsView],
   [/^\/d\/([\w-]+)$/, deckView],
   [/^\/d\/([\w-]+)\/edit\/([\w-]+)$/, editView],
   [/^\/d\/([\w-]+)\/cards$/, cardsView],
@@ -23,6 +22,8 @@ const ROUTES = [
 const app = document.getElementById('app');
 let current = null;
 let shownPath = null;
+let gated = false;   // 로그인 화면을 보여 주는 중인지
+setCorner(accountButton);
 
 function render() {
   const path = location.hash.slice(1);
@@ -32,7 +33,9 @@ function render() {
   const same = path === shownPath;
   const y = scrollY;
   shownPath = path;
-  current = view;
+  gated = loginNeeded();
+  current = gated ? loginView : view;
+  if (gated) { app.replaceChildren(loginView()); return; }
   app.replaceChildren(view(...(re ? re.exec(path).slice(1).filter((x) => x !== undefined) : [])));
   scrollTo(0, same ? y : 0);
 }
@@ -40,18 +43,25 @@ function render() {
 // 다른 기기에서 온 내용은 목록 화면에만 바로 반영한다.
 // 공부하는 중이나 제목을 고치는 중에는 화면을 바꾸지 않는다.
 const busy = () => document.querySelector('dialog[open], .title-input');
-const renderIfLive = () => { if (current?.live && !busy()) render(); };
+let stale = false;
+const renderIfLive = () => {
+  if (!current?.live) return;
+  stale = !!busy();
+  if (!stale) render();
+};
+// 창이 떠 있는 동안 미뤄 둔 내용은 닫을 때 반영한다.
+document.addEventListener('close', () => { if (stale) renderIfLive(); }, true);
 
 addEventListener('hashchange', render);
 store.onChange((type) => {
   if (type === 'remote') renderIfLive();
   if (type === 'error') toast('이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.');
 });
-let label = '';
+// 로그인하면 보려던 화면으로, 로그아웃하면 로그인 화면으로 바꾼다.
 sync.onStatus(() => {
-  const next = JSON.stringify([sync.state().status, sync.state().user?.uid]);
-  if (next !== label && (current === home || current === settingsView)) renderIfLive();
-  label = next;
+  if (!gated && !loginNeeded()) return;
+  document.querySelector('dialog.account')?.close();
+  render();
 });
 
 // 엑셀 파일을 어느 화면에든 끌어다 놓으면 가져오기로 연결한다.

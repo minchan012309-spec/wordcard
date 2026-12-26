@@ -1,13 +1,7 @@
 import { h, icon, topbar, go, ask, askName, toast, refresh } from '../ui.js';
 import * as store from '../store.js';
-import { state } from '../sync.js';
 import { sampleName, sampleWords } from '../sample.js';
 import { manageDeck } from './manage.js';
-
-export const syncLabel = () => ({
-  off: '이 기기에만 저장', loading: '연결 중', signedout: '로그인 안 됨',
-  syncing: '동기화 중', synced: '동기화됨', offline: '오프라인', error: '동기화 오류',
-}[state().status]);
 
 export function stageBar(d) {
   const n = store.stageCounts(d);
@@ -67,9 +61,7 @@ export function home(folderId = '') {
 
   return h('div', null,
     topbar(folder ? folder.name : '내 단어장', folder ? '/' : null,
-      folder ? [h('button', { class: 'text-btn', type: 'button', onclick: rename }, '이름 변경'), h('button', { class: 'text-btn', type: 'button', onclick: remove }, '지우기')]
-        : [h('a', { class: 'sync-chip', href: '#/settings', 'data-status': state().status }, syncLabel()),
-          h('a', { class: 'icon-btn', href: '#/settings', 'aria-label': '설정' }, icon('gear'))]),
+      folder && [h('button', { class: 'text-btn', type: 'button', onclick: rename }, '이름 변경'), h('button', { class: 'text-btn', type: 'button', onclick: remove }, '지우기')]),
     h('main', { class: 'page' },
       all.length === 0 && !folders.length
         ? h('section', { class: 'empty' },

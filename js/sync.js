@@ -25,6 +25,8 @@ let again = false;
 let syncedAt = 0;
 const listeners = new Set();
 
+/** 이 기기에 로그인해 둔 계정이 있는지. 인터넷이 없어 확인하지 못했을 때도 참이다. */
+export const remembered = () => !!user || !!localStorage.getItem(LAST_USER);
 export const state = () => ({ status, user, syncedAt, pending: store.dirtyKeys().length });
 export const onStatus = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 function setStatus(next) { status = next; listeners.forEach((fn) => fn()); }

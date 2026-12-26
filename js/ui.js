@@ -19,7 +19,6 @@ const ICONS = {
   back: 'M15 5l-7 7 7 7',
   star: 'M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.600 9.700l5.800-.8z',
   sound: 'M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a8 8 0 010 11',
-  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   plus: 'M12 5v14M5 12h14',
   edit: 'M5 19l1-4L16 5l3 3L9 18z',
   folder: 'M3.500 7a1.500 1.500 0 011.500-1.500h4l2 2.500h8A1.500 1.500 0 0120.500 9.500V17a1.500 1.500 0 01-1.500 1.500H5A1.500 1.500 0 013.500 17z',
@@ -69,11 +68,15 @@ export function editableTitle(name, label, onsave) {
   return btn;
 }
 
+// 상단 바 오른쪽 끝에 늘 있는 버튼. 앱을 켤 때 계정 버튼을 넣는다.
+let corner = () => null;
+export const setCorner = (make) => { corner = make; };
+
 export function topbar(title, back, ...actions) {
   return h('header', { class: 'topbar' },
     back != null && h('a', { class: 'icon-btn', href: `#${back}`, 'aria-label': '뒤로' }, icon('back')),
     h('h1', null, title),
-    h('div', { class: 'topbar-actions' }, actions));
+    h('div', { class: 'topbar-actions' }, actions, corner()));
 }
 
 let toastTimer;

@@ -53,6 +53,28 @@ summary .hint { margin-left: 10px; font-weight: 400; }
 .topbar .icon-btn:first-child { margin-left: -10px; color: var(--blue); }
 .topbar h1 { flex: 1; min-width: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+/* 계정 버튼과 로그인 화면 */
+.account-btn { display: grid; place-items: center; min-width: 44px; min-height: 44px; margin-right: -4px; padding: 0; border: 0; border-radius: 22px; background: none; }
+.account-btn.guest { margin-right: 0; min-height: 40px; padding: 4px 16px; background: var(--blue-tint); color: var(--blue); font-weight: 700; white-space: nowrap; }
+.account-btn.guest:hover { background: var(--blue-tint-2); }
+.avatar { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--blue-tint-2); color: var(--blue); font-weight: 700; line-height: 1; flex: none; }
+.account-btn:is([data-status="error"], [data-status="offline"]) .avatar::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--soft); }
+.account-btn[data-status="error"] .avatar::after { background: #e5484d; }
+.dialog.account { width: min(320px, calc(100vw - 24px)); margin: calc(60px + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) auto auto; padding: 20px; border-radius: 20px; box-shadow: 0 12px 40px rgb(0 0 0 / .16); }
+.dialog.account::backdrop { background: rgb(0 0 0 / .12); }
+@media (prefers-color-scheme: dark) { .dialog.account { background: var(--fill); } }
+.account-body { display: grid; gap: 14px; }
+.account-body .menu { margin-top: 0; }
+.who { display: flex; align-items: center; gap: 12px; }
+.who > div { min-width: 0; }
+.login { display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: 32px; min-height: 100vh; min-height: 100dvh; padding: calc(24px + env(safe-area-inset-top)) 24px calc(28px + env(safe-area-inset-bottom)); text-align: center; }
+.login > div { display: grid; justify-items: center; align-content: center; gap: 12px; width: min(360px, 100%); }
+.login img { border-radius: 18px; margin-bottom: 8px; }
+.login h1 { font-family: var(--head); font-size: 2rem; }
+.login p { color: var(--text); font-size: 1.06rem; }
+.login .text-btn { color: var(--soft); }
+.login .btn { min-height: 56px; border-radius: 18px; font-size: 1.12rem; }
+@media (min-width: 700px) { .login { grid-template-rows: auto auto; align-content: center; gap: 36px; } }
 .page { padding: 18px var(--gutter) 72px; display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 .panel { background: var(--fill); border-radius: 20px; padding: 22px; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 details.panel { display: block; }
@@ -109,8 +131,6 @@ textarea { resize: vertical; line-height: 1.5; }
 .dropping #drop-hint { display: grid; }
 
 /* 목록 */
-.sync-chip { font-size: .88rem; color: var(--soft); text-decoration: none; padding: 6px 8px; white-space: nowrap; }
-.sync-chip[data-status="error"], .sync-chip[data-status="signedout"] { color: var(--blue); font-weight: 600; }
 .empty { padding: 48px 0; display: grid; gap: 14px; justify-items: start; }
 .empty h2 { font-size: 1.5rem; }
 .folders, .deck-list { display: grid; column-gap: var(--gutter); grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
@@ -323,7 +343,6 @@ input.spell:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--cta); backgrou
   .edit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px var(--gutter); }
   .edit > .row { grid-column: 1 / -1; }
   .edit textarea { min-height: 7.5em; }
-  .settings { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .study { grid-template: "top bar opts" auto "prog prog prog" auto "body body body" minmax(0, 1fr) "act act act" auto / auto minmax(0, 1fr) auto; }
   .s-top, .s-bar, .s-opts { min-height: 76px; padding-block: 12px; }
   .s-bar { padding-inline: 0; }
