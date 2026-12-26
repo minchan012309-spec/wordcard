@@ -53,6 +53,7 @@ test('양식 파일, 프롬프트, 가져오기의 열 이름이 서로 같다',
   const { words } = buildWords(example, detectColumns(example));
   assert.equal(words.length, 2);
   assert.deepEqual(checkWords(words), [[], []]);
+  assert.ok(words.every((w) => w.ant.length && w.ant.every((r) => r.note)), '예시의 반의어에는 모두 뜻이 있다');
 });
 
 test('AI가 다르게 만들어도 같은 결과: 영어 제목, 품사 따로, 1. 2. 번호', () => {
