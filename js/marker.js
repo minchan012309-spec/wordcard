@@ -42,12 +42,14 @@ function selected(root) {
       r.setEnd(node, at);
       return r.toString().length;
     };
-    const text = el.textContent;
+    const part = el.textContent;
     let start = offset(range.startContainer, range.startOffset, 0);
-    let end = offset(range.endContainer, range.endOffset, text.length);
-    while (start < end && /\s/.test(text[start])) start++;
-    while (end > start && /\s/.test(text[end - 1])) end--;
-    return { id: el.closest('[data-w]').dataset.w, f: el.dataset.f, text, start, end };
+    let end = offset(range.endContainer, range.endOffset, part.length);
+    while (start < end && /\s/.test(part[start])) start++;
+    while (end > start && /\s/.test(part[end - 1])) end--;
+    // 한 칸을 여러 줄로 나눠 그렸으면 data-text가 칸 전체 글자, data-at이 이 조각의 시작 위치다.
+    const at = Number(el.dataset.at || 0);
+    return { id: el.closest('[data-w]').dataset.w, f: el.dataset.f, text: el.dataset.text ?? part, start: start + at, end: end + at };
   }).filter((t) => t.start < t.end);
 }
 

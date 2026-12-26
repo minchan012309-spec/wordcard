@@ -1,7 +1,7 @@
 // A4 인쇄. 화면에서 종이 그대로 미리 보고, 보이는 대로 인쇄한다.
 import { h, topbar, segment, markHeadword, lengthClass, posMark } from '../ui.js';
 import * as store from '../store.js';
-import { bySense, relText } from '../word.js';
+import { bySense, relText, splitTop } from '../word.js';
 import { headwordPattern } from '../importer.js';
 import { pieces } from '../marks.js';
 import { enableMarks } from '../marker.js';
@@ -173,23 +173,20 @@ function layoutBook(ctx) {
   const count = o.cols === 'auto' ? (hasEx ? 1 : 2) : o.cols;
   const line = (cls = '') => h('span', { class: `rule ${cls}` });
   const hideWord = o.hide === 'word', hideMeaning = o.hide === 'meaning';
-  // 유의어·반의어도 외워야 할 단어다. 표제어와 같은 칸에 같은 크기로 한 줄에 하나씩 놓는다.
-  const rel = (g, marks) => o.show.rel && ['syn', 'ant'].map((key) => {
-    const list = g[key];
-    if (!list.length) return null;
-    const field = key + g.n;
-    const draw = marked(relText(list), marks, field);
+  // 유의어·반의어도 외워야 할 단어다. 표제어와 똑같은 한 줄로 세우고 뜻도 붙인다.
+  const relatives = (g, marks) => o.show.rel && ['syn', 'ant'].flatMap((key) => {
+    const text = relText(g[key]);
+    const draw = marked(text, marks, key + g.n);
+    const part = (from, to) => h('span', { 'data-f': key + g.n, 'data-text': text, 'data-at': from }, draw(from, to));
+    // 유의어는 같은 뜻이므로 앞의 뜻 두 개까지만 짧게 되풀이한다.
+    const same = key === 'ant' ? '반의어' : splitTop(g.ko || '유의어').slice(0, 2).join(', ');
     let at = 0;
-    const items = list.map((r, i) => {
-      const from = at, end = from + r.w.length, to = end + (r.note ? r.note.length + 3 : 0);
-      at = to + 2;
-      const cls = `r ${lengthClass(r.w)}`;
-      if (hideWord) return h('span', { class: cls }, line());
-      if (hideMeaning) return h('span', { class: cls }, r.w);
-      // 쉼표는 화면에 안 보이지만, 칠한 위치를 세는 기준이라 남겨 둔다.
-      return h('span', { class: cls }, draw(from, end), r.note && h('small', null, draw(end, to)), i < list.length - 1 && h('span', { hidden: true }, ', '));
+    return g[key].map((r) => {
+      const from = at, end = from + r.w.length, note = end + 2;
+      at = r.note ? note + r.note.length + 3 : end + 2;
+      return h('div', { class: `b-row ${key}` }, hideWord ? line() : h('strong', { class: lengthClass(r.w) }, part(from, end)),
+        h('p', { class: 'b-same' }, !hideMeaning && (r.note ? part(note, note + r.note.length) : same)));
     });
-    return h('div', { class: `b-rel ${key}`, 'data-f': hideWord || hideMeaning ? null : field }, items);
   });
   const en = (e, w, paint) => h('span', null, hideWord ? markHeadword(e.en, w.word, () => line('short')) : paint(`en${w.ex.indexOf(e)}`, e.en, (t) => h('b', null, t)));
   const ko = (e, w, paint) => o.show.exKo && e.ko && !hideMeaning && h('small', null, paint(`ex${w.ex.indexOf(e)}`, e.ko));
@@ -201,12 +198,15 @@ function layoutBook(ctx) {
     const meaning = (s) => h('p', { class: 'b-ko' }, senses.length > 1 && h('i', null, s.n), hideMeaning ? line('long') : [posMark(s.pos), paint(`ko${s.n}`, s.ko)]);
     const groups = [...senses, ...(loose.syn.length || loose.ant.length || loose.ex.length ? [{ n: 0, ...loose }] : [])];
     const more = !hideMeaning && [['derived', w.derived], ['origin', w.origin]].map(([k, text]) => o.show[k] && text && h('p', { class: 'b-more' }, paint(k, text)));
+    const headword = (k) => (hideWord ? (k === 0 ? line() : h('span')) : k === 0 ? h('strong', { class: lengthClass(w.word) }, paint('word', w.word))
+      : h('strong', { class: `again ${lengthClass(w.word)}` }, w.word));
     return h('article', { class: 'entry', 'data-w': w.id }, h('span', { class: 'b-no' }, two(i + 1)),
-      h('div', null, groups.map((g, k) => h('div', { class: 'b-sense' },
-        h('div', { class: 'b-words' }, k === 0 && (hideWord ? line() : h('strong', { class: lengthClass(w.word) }, paint('word', w.word))), rel(g, marks)),
-        h('div', { class: 'b-body' }, g.ko && meaning(g),
-          o.show.ex && g.ex.length > 0 && h('div', { class: 'b-exs' }, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))),
-          k === groups.length - 1 && more)))));
+      h('div', null, groups.map((g, k) => {
+        const side = [o.show.ex && g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint))), k === groups.length - 1 && more].flat().filter(Boolean);
+        return h('div', { class: 'b-sense' },
+          h('div', null, h('div', { class: 'b-row' }, headword(k), g.ko ? meaning(g) : h('p')), relatives(g, marks)),
+          side.length > 0 && h('div', { class: 'b-exs' }, side));
+      })));
   };
   const related = o.show.rel ? words.reduce((n, w) => n + w.syn.length + w.ant.length, 0) : 0;
   const newPage = () => {
