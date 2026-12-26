@@ -1,4 +1,6 @@
 // AI 목소리의 화면 쪽. 설정에서 받은 기기에서만 쓴다. 한 번 만든 소리는 저장해 두고 다시 쓴다.
+import { wake } from './audio.js';
+
 const CACHE = 'ai-voice-1';
 const READY = 'wordcard:ai-voice';
 const TRIES = 'wordcard:ai-voice-tries';
@@ -12,50 +14,68 @@ export const installed = () => supported && localStorage.getItem(READY) === '1';
 export const gaveUp = () => Number(localStorage.getItem(TRIES)) >= 3;
 export const usable = () => installed() && !gaveUp();
 
-// ── 일꾼 ──
-let worker = null;
+const pc = matchMedia('(hover: hover)').matches && navigator.hardwareConcurrency >= 8 && (navigator.deviceMemory ?? 8) >= 8;
+const SOLO = 'wordcard:ai-voice-solo';
+const tries = (n) => localStorage.setItem(TRIES, Math.max(0, Number(localStorage.getItem(TRIES)) + n));
+
+// ── 일꾼 ── 소리 하나에 1~2초가 걸리므로 넉넉한 PC에서는 둘이 나눠 만든다. 한 일꾼은 한 번에 하나만 한다.
+const crew = [];
 let idle = 0;
-const waiting = new Map();
-let onProgress = null;
-let nextId = 1;
-function start() {
-  clearTimeout(idle);
-  if (worker) return worker;
-  worker = new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.progress !== undefined) { onProgress?.(data.progress); return; }
-    const job = waiting.get(data.installed ? 0 : data.id ?? 0);
-    waiting.delete(data.installed ? 0 : data.id ?? 0);
-    if (data.error) job?.no(new Error(data.error)); else job?.ok(data.sound);
+const most = () => (pc && !localStorage.getItem(SOLO) ? 2 : 1);
+function join() {
+  const c = { item: null, wait: null, proven: false, first: !crew.length, worker: new Worker(new URL('./voice-worker.js', import.meta.url), { type: 'module' }) };
+  // 켜다가 브라우저가 꺼지면 이 표시가 남는다. 다음에는 하나만 켜거나, 거듭되면 켜지 않는다.
+  if (c.first) tries(1); else localStorage.setItem(SOLO, '1');
+  c.worker.onmessage = ({ data }) => {
+    if (data.progress !== undefined) { tell(data.progress); return; }
+    const { ok, no } = c.wait;
+    c.wait = null;
+    if (data.error) { no(new Error(data.error)); return; }
+    if (!c.proven) { c.proven = true; localStorage.removeItem(c.first ? TRIES : SOLO); }
+    ok(data.sound);
   };
-  worker.onerror = (e) => { e.preventDefault(); stop(new Error(e.message || 'worker')); };
-  return worker;
+  c.worker.onerror = (e) => { e.preventDefault(); leave(c, new Error(e.message || 'worker')); };
+  crew.push(c);
+  return c;
 }
-function stop(err = new Error('stopped')) {
-  worker?.terminate();
-  worker = null;
-  for (const job of waiting.values()) job.no(err);
-  waiting.clear();
+function leave(c, err = new Error('stopped')) {
+  if (!crew.includes(c)) return;
+  c.worker.terminate();
+  crew.splice(crew.indexOf(c), 1);
+  if (!c.proven && err.message === 'stopped') c.first ? tries(-1) : localStorage.removeItem(SOLO);
+  c.wait?.no(err);
 }
+const stop = () => [...crew].forEach((c) => leave(c));
+const ask = (c, message) => new Promise((ok, no) => { c.wait = { ok, no }; c.worker.postMessage(message); });
 // 쓰지 않을 때는 메모리를 돌려준다.
-const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (!waiting.size) stop(); }, 90000); };
+const rest = (ms = pc ? 600000 : 120000) => { clearTimeout(idle); idle = setTimeout(() => { if (crew.every((c) => !c.item)) stop(); }, ms); };
+document.addEventListener('visibilitychange', () => { if (crew.length) rest(document.hidden ? 60000 : undefined); });
+// 켜는 도중에 사용자가 화면을 닫은 것은 실패로 세지 않는다. (브라우저가 꺼질 때는 이 신호가 오지 않는다)
+let closing = false;
+addEventListener('pagehide', () => { closing = true; stop(); });
+addEventListener('pageshow', () => { closing = false; });
 
 // ── 받기와 지우기 ──
 let installing = null;
 export const progress = { value: 0, listeners: new Set() };
-const tell = (v) => { progress.value = v; progress.listeners.forEach((f) => f(v)); };
+function tell(v) { progress.value = v; progress.listeners.forEach((f) => f(v)); }
 export const isInstalling = () => !!installing;
 export function install() {
   installing ||= (async () => {
     tell(0);
-    onProgress = tell;
+    stop();
     localStorage.removeItem(TRIES);
+    localStorage.removeItem(SOLO);
     try {
-      const w = start();
-      await new Promise((ok, no) => { waiting.set(0, { ok, no }); w.postMessage({ install: true }); });
+      await ask(join(), { install: true });
       localStorage.setItem(READY, '1');
+      made = null;
       navigator.storage?.persist?.().catch(() => {});   // 브라우저가 멋대로 지우지 않게 부탁한다
-    } finally { installing = null; onProgress = null; rest(); next(); }
+    } finally {
+      stop();   // 내려받느라 쓴 메모리를 비우고 새로 켠다
+      installing = null;
+      warm();
+    }
   })();
   return installing;
 }
@@ -64,8 +84,8 @@ export async function remove() {
   line.forEach((x) => x.no(new Error('removed')));
   line = [];
   stop();
-  await busy?.done.catch(() => {});   // 만들던 것이 끝난 뒤에 지워야 다시 생기지 않는다
-  localStorage.removeItem(TRIES);
+  made = null;
+  memory.clear();
   await caches.delete(CACHE);
   for (const name of await caches.keys()) {
     const cache = await caches.open(name);
@@ -73,74 +93,106 @@ export async function remove() {
   }
 }
 
-// ── 소리 만들기 ── 한 번에 하나씩. 지금 들으려는 단어가 먼저다.
+// ── 소리 만들기 ── 줄의 맨 앞부터 만든다. 지금 들으려는 단어가 맨 앞, 미리 만드는 단어(early)는 그 뒤다.
 const clean = (text) => text.replace(/\([^)]*\)|[~…]/g, ' ').replace(/\s*\/\s*/g, ', ').replace(/\s+/g, ' ').trim();
 const keyOf = ({ text, pos, voice }) => new URL(`ai-voice/${voice.slice(3)}/${pos || '-'}/${encodeURIComponent(text)}.wav`, base).href;
 let line = [];
-let busy = null;
-let starting = false;
-const count = (n) => localStorage.setItem(TRIES, Math.max(0, Number(localStorage.getItem(TRIES)) + n));
-// 켜는 도중에 사용자가 화면을 닫은 것은 실패로 세지 않는다. (브라우저가 꺼질 때는 이 신호가 오지 않는다)
-addEventListener('pagehide', () => { if (starting) { starting = false; count(-1); } });
-function make(job) {
-  const key = keyOf(job);
-  if (busy?.key === key) return busy.done;
-  const old = line.find((x) => x.key === key);
-  if (old) { old.early = false; line = [old, ...line.filter((x) => x !== old)]; return old.done; }
-  const item = { key, job };
-  item.done = new Promise((ok, no) => { Object.assign(item, { ok, no }); });
-  line.unshift(item);
-  next();
-  return item.done;
+let made = null;               // 저장해 둔 소리의 목록
+const memory = new Map();      // 최근에 쓴 소리. 저장소를 거치지 않고 바로 튼다.
+const saved = () => (made ||= caches.open(CACHE).then((c) => c.keys()).then((all) => new Set(all.map((r) => r.url))));
+function keep(key, sound) {
+  memory.delete(key);
+  memory.set(key, sound);
+  if (memory.size > 300) memory.delete(memory.keys().next().value);
+  return sound;
 }
-async function next() {
-  if (busy || !line.length || installing) return;
-  busy = line.shift();
-  const { key, job, ok, no } = busy;
+function queueUp(job, early) {
+  const item = { key: keyOf(job), job, early };
+  item.done = new Promise((ok, no) => { Object.assign(item, { ok, no }); });
+  item.done.catch(() => {});
+  return item;
+}
+async function make(job) {
+  const key = keyOf(job);
+  if (memory.has(key)) return keep(key, memory.get(key));
+  if ((await saved()).has(key)) {
+    const hit = await (await caches.open(CACHE)).match(key);
+    if (hit) return keep(key, await hit.arrayBuffer());
+  }
+  const now = crew.find((c) => c.item?.key === key)?.item;
+  if (now) return now.done;
+  const old = line.find((x) => x.key === key) || queueUp(job);
+  old.early = false;
+  line = [old, ...line.filter((x) => x !== old)];
+  next();
+  return old.done;
+}
+function next() {
+  while (line.length && !installing && !closing && installed()) {
+    const c = crew.find((x) => !x.item) || (crew.length < most() && crew.every((x) => x.proven) ? join() : null);
+    if (!c) return;
+    work(c, line.shift());
+  }
+}
+async function work(c, item) {
+  c.item = item;
+  const { key, job } = item;
   try {
-    const cache = await caches.open(CACHE);
-    const hit = await cache.match(key);
-    if (hit) ok(await hit.arrayBuffer());
-    else {
-      if (!installed()) throw new Error('removed');
-      const fresh = !worker;
-      if (fresh) count(1);
-      starting = fresh;
-      const w = start();
-      const id = nextId++;
-      const sound = await new Promise((yes, bad) => { waiting.set(id, { ok: yes, no: bad }); w.postMessage({ id, text: job.text, pos: job.pos, name: job.voice.slice(3) }); });
-      starting = false;
-      if (fresh) localStorage.removeItem(TRIES);
-      await cache.put(key, new Response(sound.slice(0), { headers: { 'content-type': 'audio/wav' } })).catch(() => {});
-      ok(sound);
-    }
+    const sound = await ask(c, { text: job.text, pos: job.pos, name: job.voice.slice(3) });
+    keep(key, sound);
+    item.ok(sound);
+    await (await caches.open(CACHE)).put(key, new Response(sound.slice(0), { headers: { 'content-type': 'audio/wav' } }));
+    (await saved()).add(key);
   } catch (err) {
     if (err.message === 'no model') localStorage.removeItem(READY);   // 저장본이 지워졌다
-    no(err);
+    item.no(err);
   }
-  busy = null;
-  starting = false;
+  c.item = null;
   rest();
   next();
 }
+/** 처음 누를 때 기다리지 않게 앱을 열 때 미리 켜 둔다. */
+export function warm() {
+  if (!usable() || installing || crew.length) return;
+  const c = join();
+  c.item = { key: '' };
+  ask(c, { warm: true }).catch((err) => console.warn('AI voice', err)).finally(() => { c.item = null; rest(); if (crew.includes(c)) next(); });
+}
+/** 곧 들을 단어들을 이 순서로 미리 만들어 둔다. 앞에 부탁한 것 중 아직 안 만든 것은 버린다. */
+let asked = 0;
+export async function prepare(words, voice) {
+  const mine = ++asked;
+  const have = await saved();
+  if (mine !== asked) return;
+  line = line.filter((x) => !x.early);
+  const seen = new Set([...line, ...crew.map((c) => c.item)].map((x) => x?.key));
+  for (const { text, pos } of words) {
+    const item = queueUp({ text: clean(text), pos, voice }, true);
+    if (!item.job.text || seen.has(item.key) || have.has(item.key)) continue;
+    seen.add(item.key);
+    line.push(item);
+  }
+  next();
+}
+/** 마우스를 올린 단어는 곧 누를 수 있으니 미리 만드는 단어 중 맨 앞으로 옮긴다. */
+export function soon(text, pos, voice) {
+  const key = keyOf({ text: clean(text), pos, voice });
+  const item = line.find((x) => x.key === key && x.early);
+  if (item) line = [...line.filter((x) => !x.early), item, ...line.filter((x) => x.early && x !== item)];
+}
 
 // ── 들려주기 ──
-let ctx = null;
 let playing = null;
 let wanted = 0;
-/** 아이폰은 화면을 눌렀을 때만 소리를 켤 수 있어서, 누를 때마다 준비해 둔다. */
-export function wake() {
-  if (!ctx) {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback';
-    ctx = new AudioContext();
-  }
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
-}
 export async function say(text, pos, voice) {
   const mine = ++wanted;
-  wake();
+  // 무음 모드인 아이폰에서도 발음은 들려야 한다.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  const ctx = wake();
   const sound = await make({ text: clean(text), pos, voice });
   if (mine !== wanted) return;   // 기다리는 사이 다른 단어를 눌렀다
+  if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((ok) => { setTimeout(ok, 300); })]).catch(() => {});
+  if (ctx.state !== 'running' || mine !== wanted) return;   // 화면을 한 번도 누르지 않았으면 브라우저가 소리를 막는다
   const buffer = await ctx.decodeAudioData(sound.slice(0));
   if (mine !== wanted) return;
   try { playing?.stop(); } catch { /* 이미 끝났다 */ }
@@ -148,18 +200,4 @@ export async function say(text, pos, voice) {
   playing.buffer = buffer;
   playing.connect(ctx.destination);
   playing.start();
-}
-/** 곧 들을 단어들을 미리 만들어 둔다. 앞에 부탁한 것 중 아직 안 만든 것은 버린다. */
-export function prepare(words, voice) {
-  line.filter((x) => x.early).forEach((x) => x.no(new Error('dropped')));
-  line = line.filter((x) => !x.early);
-  for (const { text, pos } of words) {
-    const job = { text: clean(text), pos, voice };
-    const item = { key: keyOf(job), job, early: true };
-    if (!job.text || busy?.key === item.key) continue;
-    item.done = new Promise((ok, no) => { Object.assign(item, { ok, no }); });
-    item.done.catch(() => {});
-    line.push(item);
-  }
-  next();
 }

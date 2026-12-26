@@ -11,9 +11,9 @@ export function quietly(fn) {
   try { fn(); } finally { still = false; }
 }
 
-export function play(el, frames, { ms = 380, ease = EASE, delay = 0 } = {}) {
+export function play(el, frames, { ms = 380, ease = EASE, delay = 0, pseudo } = {}) {
   if (still || calm.matches || !el?.isConnected || !el.animate) return null;
-  return el.animate(frames, { duration: ms, easing: ease, delay, fill: 'backwards' });
+  return el.animate(frames, { duration: ms, easing: ease, delay, fill: 'backwards', pseudoElement: pseudo });
 }
 
 /** 여러 개가 차례로 떠오른다. */
@@ -88,7 +88,7 @@ export function thumb(el, name, selected) {
 }
 
 // ── 화면 전환 ──
-const LISTS = '.modes a, .prints .btn, .words > li, .part, .grid-cards > li, .folders > li, .deck-row, .lines > li, .col, .import-side > *, .controls > *, .login > div > *, .choose, .result-list > li';
+const LISTS = '.modes > a, .step-row, .prints .btn, .words > li, .part, .grid-cards > li, .folders > li, .deck-row, .lines > li, .col, .import-side > *, .controls > *, .login > div > *, .choose, .result-list > li';
 /** @param from 들어오는 쪽. 1은 오른쪽(더 깊은 화면), -1은 왼쪽(뒤로), 0은 같은 화면에서 내용만 바뀜 */
 export function enter(root, from) {
   const main = root.querySelector('main');
@@ -102,5 +102,10 @@ export function enter(root, from) {
     seen.set(el.parentNode, i + 1);
     if (i < 14) play(el, [{ opacity: 0, transform: 'translateY(18px)' }, NONE], { ms: 460, delay: 40 + i * 32 });
   }
-  for (const bar of root.querySelectorAll('.modes u, .done-bar b')) play(bar, [{ transform: 'scaleX(0)' }, { transform: 'none' }], { ms: 700, delay: 160 });
+  for (const bar of root.querySelectorAll('.done-bar b')) play(bar, [{ transform: 'scaleX(0)' }, { transform: 'none' }], { ms: 700, delay: 160 });
+  fillUp(root, 160);
+}
+/** 끝낸 만큼 칸에 색이 차오른다. */
+export function fillUp(root, delay = 0) {
+  for (const box of root.querySelectorAll('.fill')) play(box, [{ width: '0%' }, { width: box.style.getPropertyValue('--p') }], { ms: 800, delay, pseudo: '::before' });
 }

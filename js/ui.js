@@ -4,6 +4,7 @@ import { bySense, relText, POS_LABEL } from './word.js';
 import { play, pop, thumb } from './motion.js';
 import { goodVoices, pickVoice } from './voice.js';
 import * as ai from './ai-voice.js';
+import { wake } from './audio.js';
 
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -123,8 +124,15 @@ export async function speak(text, pos) {
   }
 }
 /** 곧 들을 단어를 미리 만들어 둔다. AI 목소리를 켰을 때만 */
-export const prepareSpeech = (words) => { if (useAi()) ai.prepare(words.map((w) => ({ text: w.word, pos: w.senses[0]?.pos })), prefs.voice); };
-for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (useAi()) ai.wake(); }, { capture: true, passive: true });
+let upcoming = [];
+export function prepareSpeech(words = upcoming) {
+  upcoming = words;
+  if (useAi()) ai.prepare(words.map((w) => ({ text: w.word, pos: w.senses[0]?.pos })), prefs.voice);
+}
+/** 마우스를 올린 단어의 소리를 먼저 만든다. */
+export const speakSoon = (w) => { if (useAi()) ai.soon(w.word, w.senses[0]?.pos, prefs.voice); };
+setTimeout(() => { if (useAi()) ai.warm(); }, 600);
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (useAi()) wake(); }, { capture: true, passive: true });
 
 function basicSpeak(text) {
   if (!canSpeak) return;
@@ -192,7 +200,7 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
     e.ko && h('small', { class: 'ex-ko' }, h('span', null, cover('meaning', e.ko))));
   const group = (g, head) => h('div', { class: 'sense' },
     h('div', { class: 's-def' }, head, relatedLine(g)),
-    g.ex.length > 0 && h('div', { class: 's-ex' }, g.ex.map(example)));
+    g.ex.length > 0 && h('div', { class: 's-ex', 'data-no': senses.length > 1 && g.n ? g.n : null }, g.ex.map(example)));
   const extra = loose.syn.length || loose.ant.length || loose.ex.length;
   return h('div', { class: 'senses', 'data-n': (senses.length || 1) + (extra > 0) },
     senses.length ? senses.map((s) => group(s, h('p', { class: 'meaning' },
@@ -205,7 +213,7 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
 // ── 보기 설정 ── 기기마다 기억한다.
 const PREFS = 'wordcard:view';
 /** ex 예문, ko 예문 해석(학습), listKo 예문 해석(단어장), write 스펠에서 쓸 것 */
-export const prefs = { ex: true, ko: false, listKo: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, voice: '', multi: false, need: 'one', home: 'grid', zWord: 1, zMean: 1, zEx: 1 };
+export const prefs = { ex: true, ko: false, listKo: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, voice: '', multi: false, need: 'one', home: 'grid', zWord: 1, zMean: 1, zEx: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
 export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
 
@@ -249,7 +257,7 @@ export function voiceSelect() {
     const now = useAi() ? prefs.voice : pickVoice(all, prefs.voice)?.voiceURI;
     const list = [...(ai.usable() ? ai.VOICES : []), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
     el.replaceChildren(h('span', null, '발음 목소리'),
-      list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
+      list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); prepareSpeech(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
       ai.supported && aiRow() || '');
   };
   function aiRow() {
@@ -270,6 +278,7 @@ export function voiceSelect() {
         setPref('voice', ai.VOICES[0][0]);
         toast('AI 목소리를 쓸 수 있어요.');
         if (el.isConnected) sample();
+        prepareSpeech();
       } catch (err) {
         console.warn('AI voice install', err);
         toast('AI 목소리를 받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');

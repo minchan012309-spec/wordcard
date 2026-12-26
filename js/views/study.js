@@ -1,6 +1,7 @@
 // 플래시카드, 3단계 반복 학습, 간단 테스트
 //
 // 위에서부터 진행 줄, 문제, 답, 화면 아래에 떠 있는 단추 순서다.
+import { chime } from '../audio.js';
 import { h, icon, posMark, unbroken, go, soundButton, starButton, speak, senseList, markHeadword, setKeys, refresh, segment, prefs, setPref, eyeToggle, toggleRow, popover, voiceSelect, sizeRows, prepareSpeech } from '../ui.js';
 import { rise, slide, shake, pop, sendAway, countUp, thumb } from '../motion.js';
 import * as store from '../store.js';
@@ -74,6 +75,7 @@ function board(id, head, options, settings) {
       } else rise(main.querySelectorAll('.sense'), { y: 14, step: 60 });
     },
     actions(...list) { act.replaceChildren(...list); rise(list, { y: 10 }); },
+    tools(...list) { tools.replaceChildren(...list.filter(Boolean)); rise(tools.children, { y: 6 }); },
     progress(done, total, text = `${done}/${total}`) {
       progress.hidden = !total;
       fill.style.width = `${total ? (done / total) * 100 : 0}%`;
@@ -99,7 +101,9 @@ function exampleOf(w, make) {
   const ex = re && w.ex.find((e) => re.test(e.en));
   return ex && h('p', { class: 'example' }, h('span', { class: 'en' }, markHeadword(ex.en, w.word, make)), ex.ko && h('small', { class: 'ex-ko' }, h('span', null, ex.ko)));
 }
-const meanings = (w) => bySense(w).senses.map((s, _, all) => h('p', { class: 'meaning' }, all.length > 1 && h('i', { class: 'sense-no' }, s.n), posMark(s.pos), unbroken(s.ko)));
+const meanings = (w) => bySense(w).senses.map((s, _, all) => h('p', { class: 'meaning' }, all.length > 1 && h('i', { class: 'sense-no' }, s.n), posMark(s.pos), h('span', { class: 'ko' }, unbroken(s.ko))));
+/** 뜻을 보고 영어를 쓰는 문제. 뜻이 여러 줄이어도 읽기 좋게 왼쪽으로 맞춘다. */
+const byMeaning = (w) => h('div', { class: 'prompt' }, meanings(w), exampleOf(w, () => h('span', { class: 'blank' })));
 const wordList = (rows) => h('ol', { class: 'result-list' }, rows.map(({ w, note, bad }) => h('li', { class: bad ? 'bad' : '' },
   h('b', null, w.word), h('span', null, briefMeaning(w)), note && h('small', null, note))));
 
@@ -228,7 +232,6 @@ export function learnView(id, stageNo, sectionNo) {
   const left = scope.filter((w) => !passed(w));
   const before = scope.length - left.length;
   const queue = new LoopQueue(shuffle(left));
-  prepareSpeech(queue.queue);
   const misses = new Map();
   let keys = null;
   let timer = 0;
@@ -243,11 +246,13 @@ export function learnView(id, stageNo, sectionNo) {
       no === 2 && toggleRow('뜻 여러 개 고르기', 'multi', draw),
       no === 3 && h('div', { class: 'field' }, h('span', null, '뜻 쓰기 정답'),
         segment('뜻 쓰기 정답', prefs.need, [['one', '하나만'], ['each', '번호마다'], ['all', '모두']], (v) => { setPref('need', v); if (prefs.write === 'ko') draw(); })),
-      no === 3 && toggleRow('정답 발음 듣기', 'sound', () => {})]);
+      no > 1 && toggleRow('발음 자동으로 듣기', 'sound', () => {}),
+      no < 3 && toggleRow('맞고 틀릴 때 효과음', 'fx', () => {})]);
 
   const pass = () => { store.recordStudy(id, queue.current.id, { [key]: true }); queue.pass(); draw(); };
   const fail = () => { queue.fail(); draw(); };
   const say = (w) => { if (prefs.sound) speak(w.word, w.senses[0]?.pos); };
+  const ring = (kind) => { if (prefs.fx) chime(kind); };
   /** 맞힌 다음. '다음'을 누르거나, 설정에 따라 잠시 뒤 저절로 넘어간다. */
   function passSoon(more = 0, done = pass) {
     let gone = false;
@@ -264,6 +269,7 @@ export function learnView(id, stageNo, sectionNo) {
     b.progress(before + queue.done, scope.length);
     b.bar.replaceChildren(...sectionBar(id, no, list, now, passed));
     const w = queue.current;
+    prepareSpeech([...queue.queue, ...scopedWords(d)]);   // 지금 단어와 다음 단어의 소리부터 만든다
     if (w) [memorize, recall, prefs.write === 'ko' ? writeMeaning : spell][no - 1](w); else finish();
   }
 
@@ -285,10 +291,11 @@ export function learnView(id, stageNo, sectionNo) {
 
   function memorize(w) {
     const base = { question: bigWord(w.word), tool: wordTools(id, w) };
-    const no_ = () => { wrong(); fail(); };
+    const no_ = () => { ring('wrong'); wrong(); fail(); };
+    const yes = () => { ring('right'); pass(); };
     const open = () => {
-      b.show({ ...base, mode: 'question', move: 0, answer: senseList(w), actions: [button('모르겠어요', no_, 'no', 'Space'), button('알아요', pass, 'primary', 'Enter')] });
-      keys = (e) => answerKey(e, no_, pass);
+      b.show({ ...base, mode: 'question', move: 0, answer: senseList(w), actions: [button('모르겠어요', no_, 'no', 'Space'), button('알아요', yes, 'primary', 'Enter')] });
+      keys = (e) => answerKey(e, no_, yes);
     };
     b.show({ ...base, mode: 'question', answer: hiddenSenses(w, open), actions: [button('뜻 확인', open, 'primary', 'Space')] });
     keys = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !onButton(e)) { e.preventDefault(); open(); } };
@@ -302,6 +309,7 @@ export function learnView(id, stageNo, sectionNo) {
   /** 보기마다 결과를 적는다. 맞혔으면 넘어가고, 틀렸으면 뜻과 예문을 모두 펼친다. */
   function settle(w, buttons, marks) {
     const ok = !marks.some((m) => m === 'wrong' || m === 'missing');
+    ring(ok ? 'right' : 'wrong');
     buttons.forEach((x, i) => {
       x.disabled = true;
       x.removeAttribute('aria-pressed');
@@ -319,6 +327,7 @@ export function learnView(id, stageNo, sectionNo) {
   }
 
   function recall(w) {
+    say(w);
     if (prefs.multi) { recallMany(w); return; }
     const choices = makeChoices(w, d.words);
     const choose = (i) => {
@@ -344,7 +353,7 @@ export function learnView(id, stageNo, sectionNo) {
     const check = () => { if (!done.disabled) settle(w, buttons, parts.map((c, i) => (c.right ? (on(buttons[i]) ? 'right' : 'missing') : on(buttons[i]) ? 'wrong' : ''))); };
     const done = button('확인', check, 'primary', 'Enter');
     done.disabled = true;
-    b.show({ mode: 'question many', ...picking(w, buttons, '맞는 뜻을 모두 고르세요'), actions: [done] });
+    b.show({ mode: 'question many', ...picking(w, buttons, ['맞는 뜻 ', h('b', null, `${parts.filter((c) => c.right).length}개`), '를 고르세요']), actions: [done] });
     keys = (e) => {
       if (/^\d$/.test(e.key)) toggle((Number(e.key) || 10) - 1);
       else if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); check(); }
@@ -366,14 +375,14 @@ export function learnView(id, stageNo, sectionNo) {
     let missed = false;
     const reveal = () => {
       const mine = box.value();
-      if (!missed) { missed = true; wrong(); say(w); }
+      if (!missed) { missed = true; wrong(); say(w); b.tools(...wordTools(id, w)); }
       if (mine) shake(box.input);
       form.classList.add('missed');
       feedback.replaceChildren(...[mine ? h('p', { class: 'nope' }, '정답이 아니에요 ', h('s', null, mine)) : h('p', { class: 'mine' }, '정답'), h('p', { class: 'answer' }, w.word), h('p', { class: 'hint' }, '한 번 따라 쓰면 다음으로 넘어가요.')]);
       box.trace();
     };
     const form = writing({
-      question: [h('div', { class: 'prompt' }, meanings(w)), exampleOf(w, () => h('span', { class: 'blank' }))].filter(Boolean),
+      question: byMeaning(w),
       tool: [], box, extra: feedback, giveUp: reveal,
       onsubmit: () => {
         if (!box.input.value.trim()) { box.input.focus(); return; }
@@ -384,6 +393,7 @@ export function learnView(id, stageNo, sectionNo) {
         form.classList.add('right');
         pop(box.input);
         say(w);
+        b.tools(...wordTools(id, w));
         if (!box.hinted()) { passSoon(); return; }
         // 힌트를 보고 맞힌 단어는 통과시키지 않고 3개 뒤에 다시 낸다.
         const gap = Math.min(3, queue.queue.length - 1);
@@ -395,6 +405,7 @@ export function learnView(id, stageNo, sectionNo) {
 
   /** 영어를 보고 뜻 쓰기. 하나만 써도 되는지, 모두 써야 하는지는 설정을 따른다. */
   function writeMeaning(w) {
+    say(w);
     const box = koreanBox(w);
     const base = { question: [bigWord(w.word), exampleOf(w, (t) => h('b', null, t))].filter(Boolean), tool: wordTools(id, w) };
     const reveal = ({ hit, wrong: bad, left }) => {
@@ -495,7 +506,7 @@ export function testView(id) {
         keys = null;
         const box = englishBox(w);
         b.show({
-          mode: 'question', question: [h('div', { class: 'prompt' }, meanings(w)), exampleOf(w, () => h('span', { class: 'blank' }))].filter(Boolean),
+          mode: 'question', question: byMeaning(w),
           answer: h('form', { id: 'write', onsubmit: (e) => { e.preventDefault(); next(checkSpelling(w.word, box.value()), box.value()); } }, box.el),
           actions: [h('button', { class: 'btn primary', form: 'write' }, '다음', h('kbd', null, 'Enter'))],
         });

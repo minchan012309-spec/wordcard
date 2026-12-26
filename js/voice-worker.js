@@ -152,10 +152,12 @@ function wav(data, rate = 24000) {
 
 addEventListener('message', async ({ data }) => {
   try {
-    if (data.install) { await install(); postMessage({ installed: true }); return; }
+    if (data.install) await install();
+    if (data.warm) await Promise.all([session(), lexicon()]);
+    if (!data.text) { postMessage({}); return; }
     const sound = await say(data);
-    postMessage({ id: data.id, sound }, [sound]);
+    postMessage({ sound }, [sound]);
   } catch (err) {
-    postMessage({ id: data.id, error: String(err?.message || err) });
+    postMessage({ error: String(err?.message || err) });
   }
 });

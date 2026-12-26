@@ -1,5 +1,6 @@
 import { h, toast, setKeys, setCorner } from './ui.js';
 import { enter, quietly } from './motion.js';
+import { watchKeyboard } from './keyboard.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { home } from './views/home.js';
@@ -25,6 +26,7 @@ let current = null;
 let shownPath = null;
 let gated = false;   // 로그인 화면을 보여 주는 중인지
 setCorner(accountButton);
+watchKeyboard();
 
 // 주소가 길수록 깊은 화면이다. 폴더와 단어장은 목록 바로 아래로 본다.
 const level = (path) => path.split('/').filter(Boolean).length;
