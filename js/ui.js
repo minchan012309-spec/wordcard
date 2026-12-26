@@ -113,13 +113,13 @@ export function ask(message, okLabel) {
 
 export const canSpeak = 'speechSynthesis' in window;
 if (canSpeak) speechSynthesis.getVoices();   // 목록은 조금 늦게 준비되므로 미리 불러 둔다
-const useAi = () => ai.isAi(prefs.voice) && ai.usable();
+const useAi = () => ai.ready(prefs.voice);
 /** 소리 내어 읽는다. pos(품사)는 AI 목소리가 record 같은 단어를 바르게 읽는 데 쓴다. */
 export async function speak(text, pos) {
   if (!useAi()) { basicSpeak(text); return; }
   if (canSpeak) speechSynthesis.cancel();
   try { await ai.say(text, pos, prefs.voice); } catch (err) {
-    console.warn('AI voice', err);
+    if (err.message !== 'not in the pack') console.warn('AI voice', err);
     basicSpeak(text);
   }
 }
@@ -255,7 +255,7 @@ export function voiceSelect() {
   const draw = () => {
     const all = canSpeak ? speechSynthesis.getVoices() : [];
     const now = useAi() ? prefs.voice : pickVoice(all, prefs.voice)?.voiceURI;
-    const list = [...(ai.usable() ? ai.VOICES : []), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
+    const list = [...ai.VOICES.filter(([v]) => ai.ready(v)), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
     el.replaceChildren(h('span', null, '발음 목소리'),
       list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); prepareSpeech(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
       ai.supported && aiRow() || '');
@@ -269,13 +269,13 @@ export function voiceSelect() {
       show(ai.progress.value);
       return h('div', { class: 'ai-voice' }, h('p', null, 'AI 목소리를 받고 있어요. 창을 닫아도 계속 받아요.'), h('span', { class: 'done-bar' }, h('i', null, bar), num));
     }
-    if (ai.usable()) return h('button', { type: 'button', class: 'text-btn', onclick: async () => { await ai.remove(); if (ai.isAi(prefs.voice)) setPref('voice', ''); draw(); } }, 'AI 목소리 지우기');
+    if (ai.usable()) return h('button', { type: 'button', class: 'text-btn', onclick: async () => { await ai.remove(); if (ai.isAi(prefs.voice) && !ai.ready(prefs.voice)) setPref('voice', ''); draw(); } }, 'AI 목소리 지우기');
     const get = async () => {
       const done = ai.install();
       draw();
       try {
         await done;
-        setPref('voice', ai.VOICES[0][0]);
+        if (!ai.isAi(prefs.voice)) setPref('voice', ai.VOICES[0][0]);
         toast('AI 목소리를 쓸 수 있어요.');
         if (el.isConnected) sample();
         prepareSpeech();
@@ -286,8 +286,8 @@ export function voiceSelect() {
       draw();
     };
     return h('div', { class: 'ai-voice' },
-      h('p', null, ai.gaveUp() ? '이 기기에서는 AI 목소리를 켜지 못했어요. 메모리가 모자랄 수 있어요.' : '사람처럼 읽는 AI 목소리도 있어요. 이 기기에 한 번만 받으면 돼요.'),
-      h('button', { type: 'button', class: 'btn small', onclick: get }, ai.gaveUp() ? '다시 받기' : 'AI 목소리 받기', h('small', null, '약 70MB')));
+      h('p', null, ai.gaveUp() ? '이 기기에서는 AI 목소리를 켜지 못했어요. 메모리가 모자랄 수 있어요.' : 'AI 목소리는 자주 쓰는 단어를 바로 읽어요. 숙어와 드문 단어까지 AI로 들으려면 이 기기에 한 번 받아 두세요.'),
+      h('button', { type: 'button', class: 'btn small', onclick: get }, ai.gaveUp() ? '다시 받기' : '모두 받기', h('small', null, '약 70MB')));
   }
   draw();
   return el;

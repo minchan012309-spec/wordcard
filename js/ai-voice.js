@@ -1,5 +1,6 @@
-// AI 목소리의 화면 쪽. 설정에서 받은 기기에서만 쓴다. 한 번 만든 소리는 저장해 두고 다시 쓴다.
-import { wake } from './audio.js';
+// AI 목소리의 화면 쪽. 자주 쓰는 단어는 미리 만들어 둔 소리(voice/)를 받아서 튼다.
+// 거기 없는 단어와 숙어는 설정에서 AI 목소리를 받은 기기에서만 그 자리에서 만든다. 한 번 쓴 소리는 저장해 둔다.
+import { wake, canPlay } from './audio.js';
 
 const CACHE = 'ai-voice-1';
 const READY = 'wordcard:ai-voice';
@@ -13,6 +14,9 @@ export const installed = () => supported && localStorage.getItem(READY) === '1';
 // 켜는 도중에 브라우저가 꺼지는 일이 되풀이되면 메모리가 모자란 기기로 보고 더 시도하지 않는다.
 export const gaveUp = () => Number(localStorage.getItem(TRIES)) >= 3;
 export const usable = () => installed() && !gaveUp();
+/** 미리 만들어 둔 소리가 있는 목소리. 아무것도 받지 않아도 고를 수 있다. */
+const PACKS = ['ai:af_heart'];
+export const ready = (voice) => isAi(voice) && (usable() || (canPlay && 'caches' in window && PACKS.includes(voice)));
 
 const pc = matchMedia('(hover: hover)').matches && navigator.hardwareConcurrency >= 8 && (navigator.deviceMemory ?? 8) >= 8;
 const SOLO = 'wordcard:ai-voice-solo';
@@ -99,6 +103,56 @@ const keyOf = ({ text, pos, voice }) => new URL(`ai-voice/${voice.slice(3)}/${po
 let line = [];
 let made = null;               // 저장해 둔 소리의 목록
 const memory = new Map();      // 최근에 쓴 소리. 저장소를 거치지 않고 바로 튼다.
+// ── 미리 만들어 둔 소리 ── 여러 단어를 이어 붙인 파일에서 필요한 만큼만 잘라 받는다. 단어 하나에 3KB쯤이다.
+const packs = new Map();
+function pack(voice) {
+  if (!PACKS.includes(voice)) return null;
+  if (!packs.has(voice)) {
+    const folder = new URL(`voice/${voice.slice(3)}/`, base);
+    packs.set(voice, fetch(new URL('index.json', folder)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`voice index ${r.status}`)))).then(({ files, same }) => {
+      const words = new Map();
+      files.forEach((text, i) => {
+        let at = 0;
+        for (const line of text.split('\n')) {
+          const cut = line.lastIndexOf(' ');
+          const size = Number(line.slice(cut + 1));
+          words.set(line.slice(0, cut), { url: new URL(`${i + 1}.bin`, folder).href, at, size });
+          at += size;
+        }
+      });
+      for (const [word, other] of Object.entries(same)) words.set(word, words.get(other));
+      return words;
+    }).catch((err) => { packs.delete(voice); console.warn('AI voice', err); return new Map(); }));
+  }
+  return packs.get(voice);
+}
+/** 품사에 따라 다르게 읽는 단어는 'record/동'처럼 따로 들어 있다. */
+const inPack = async ({ text, pos, voice }) => {
+  const words = await pack(voice);
+  const word = text.toLowerCase();
+  return words?.get(`${word}/${pos}`) || words?.get(word);
+};
+const fetching = new Map();
+function fetchPart(key, { url, at, size }) {
+  if (!fetching.has(key)) {
+    fetching.set(key, (async () => {
+      const res = await fetch(url, { headers: { range: `bytes=${at}-${at + size - 1}` } });
+      if (!res.ok) throw new Error(`voice ${res.status}`);
+      const all = await res.arrayBuffer();
+      const sound = res.status === 206 ? all : all.slice(at, at + size);
+      keep(key, sound);
+      await store(key, sound, 'audio/mpeg');
+      return sound;
+    })().finally(() => fetching.delete(key)));
+  }
+  return fetching.get(key);
+}
+async function store(key, sound, type) {
+  try {
+    await (await caches.open(CACHE)).put(key, new Response(sound.slice(0), { headers: { 'content-type': type } }));
+    (await saved()).add(key);
+  } catch (err) { console.warn('AI voice', err); }   // 저장 공간이 모자라도 소리는 튼다
+}
 const saved = () => (made ||= caches.open(CACHE).then((c) => c.keys()).then((all) => new Set(all.map((r) => r.url))));
 function keep(key, sound) {
   memory.delete(key);
@@ -119,6 +173,9 @@ async function make(job) {
     const hit = await (await caches.open(CACHE)).match(key);
     if (hit) return keep(key, await hit.arrayBuffer());
   }
+  const part = await inPack(job);
+  if (part) return fetchPart(key, part);
+  if (!usable()) throw new Error('not in the pack');
   const now = crew.find((c) => c.item?.key === key)?.item;
   if (now) return now.done;
   const old = line.find((x) => x.key === key) || queueUp(job);
@@ -141,8 +198,7 @@ async function work(c, item) {
     const sound = await ask(c, { text: job.text, pos: job.pos, name: job.voice.slice(3) });
     keep(key, sound);
     item.ok(sound);
-    await (await caches.open(CACHE)).put(key, new Response(sound.slice(0), { headers: { 'content-type': 'audio/wav' } }));
-    (await saved()).add(key);
+    await store(key, sound, 'audio/wav');
   } catch (err) {
     if (err.message === 'no model') localStorage.removeItem(READY);   // 저장본이 지워졌다
     item.no(err);
@@ -162,17 +218,26 @@ export function warm() {
 let asked = 0;
 export async function prepare(words, voice) {
   const mine = ++asked;
-  const have = await saved();
+  const [have, there] = await Promise.all([saved(), pack(voice)]);
   if (mine !== asked) return;
+  const parts = [];
   line = line.filter((x) => !x.early);
   const seen = new Set([...line, ...crew.map((c) => c.item)].map((x) => x?.key));
   for (const { text, pos } of words) {
     const item = queueUp({ text: clean(text), pos, voice }, true);
     if (!item.job.text || seen.has(item.key) || have.has(item.key)) continue;
     seen.add(item.key);
-    line.push(item);
+    const part = there && await inPack(item.job);
+    if (part) parts.push([item.key, part]); else if (usable()) line.push(item);
   }
   next();
+  // 한꺼번에 몰리지 않게 여섯 개씩 받는다.
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (parts.length && mine === asked) {
+      const [key, part] = parts.shift();
+      try { await fetchPart(key, part); } catch { return; }   // 인터넷이 끊겼으면 누를 때 다시 받는다
+    }
+  }));
 }
 /** 마우스를 올린 단어는 곧 누를 수 있으니 미리 만드는 단어 중 맨 앞으로 옮긴다. */
 export function soon(text, pos, voice) {

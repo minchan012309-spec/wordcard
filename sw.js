@@ -19,6 +19,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (/\/voice\/\w+\/\d+\.bin$/.test(url.pathname)) return;   // 필요한 부분만 잘라 받는 파일은 앱이 직접 저장한다
   // 글꼴과 AI 목소리 파일은 바뀌지 않으니 저장본을 먼저 쓴다. (목소리 파일을 바꾸면 폴더 이름도 바꿔야 한다)
   e.respondWith(/\/fonts\/|\/vendor\/voice\//.test(url.pathname) ? cacheFirst(e.request) : networkFirst(e.request));
 });
