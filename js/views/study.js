@@ -40,7 +40,7 @@ function board(id, head, options, settings) {
   const eyes = [eyeToggle('ex', '예문', () => applyPrefs()), eyeToggle('ko', '예문 해석', () => applyPrefs())];
   // 마우스로 연 창을 닫으면 설정 단추에서 초점을 뺀다. 남아 있으면 스페이스를 누를 때 창이 또 열린다.
   const openSettings = (e) => popover('학습 설정', [h('h2', null, '학습 설정'),
-    settings?.(), toggleRow('예문 보기', 'ex', sync), toggleRow('예문 해석 보기', 'ko', sync), sizeRows(), voiceSelect()], () => e.detail && document.activeElement?.blur());
+    settings?.(), toggleRow('예문 보기', 'ex', sync), toggleRow('예문 해석 보기', 'ko', sync), sizeRows(), voiceSelect()], () => e.detail && document.activeElement?.closest('button')?.blur());
   const sync = () => { applyPrefs(); eyes.forEach((x) => x.sync()); };
   const opts = h('div', { class: 's-opts' }, options, eyes,
     h('button', { class: 'icon-btn', type: 'button', 'aria-label': '학습 설정', onclick: openSettings }, icon('gear')));

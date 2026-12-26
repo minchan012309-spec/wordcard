@@ -70,12 +70,13 @@ test('여러 개 고르기: 뜻을 모두 쪼개 넣고 겹치는 오답은 넣�
   assert.ok(parts.every((x) => x.right || !/추론|비롯/.test(x.text)));
 });
 
-test('발음은 장난용 음성과 기계음을 피하고 자연스러운 음성으로 읽는다', () => {
+test('발음은 구글 음성이 기본이고, 없으면 장난용과 기계음을 피해 자연스러운 음성으로 읽는다', () => {
   const v = (name, lang = 'en-US') => ({ name, lang, voiceURI: name });
   const mac = [v('Albert'), v('Bells'), v('Daniel', 'en-GB'), v('Eddy (English (US))'), v('Samantha'), v('Yuna', 'ko-KR')];
   assert.equal(pickVoice(mac).name, 'Samantha');
   assert.equal(pickVoice([...mac, v('Google US English')]).name, 'Google US English');
-  assert.equal(pickVoice([...mac, v('Ava (Premium)'), v('Google US English')]).name, 'Ava (Premium)');
+  assert.equal(pickVoice([...mac, v('Ava (Premium)'), v('Google US English')]).name, 'Google US English');
+  assert.equal(pickVoice([...mac, v('Ava (Premium)')]).name, 'Ava (Premium)');
   assert.equal(pickVoice(mac, 'Daniel').name, 'Daniel');
   assert.ok(goodVoices(mac).every((x) => !/Albert|Bells|Yuna/.test(x.name)));
   assert.equal(pickVoice([]), null);
