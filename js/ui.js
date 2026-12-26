@@ -238,13 +238,18 @@ export const toggleRow = (label, key, apply) => h('label', { class: 'switch' }, 
 /** 발음 목소리 고르기. 고르면 바로 들려준다. AI 목소리는 받은 기기에서만 고를 수 있다. */
 export function voiceSelect() {
   const el = h('div', { class: 'field voice' });
-  const sample = () => speak('This is how I sound.');
+  const listen = h('button', { class: 'btn small sound', type: 'button', onclick: () => sample() }, icon('sound'), '들어보기');
+  const sample = async () => {
+    listen.setAttribute('aria-busy', 'true');
+    await speak('This is how I sound.');
+    listen.removeAttribute('aria-busy');
+  };
   const draw = () => {
     const all = canSpeak ? speechSynthesis.getVoices() : [];
     const now = useAi() ? prefs.voice : pickVoice(all, prefs.voice)?.voiceURI;
     const list = [...(ai.usable() ? ai.VOICES : []), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
     el.replaceChildren(h('span', null, '발음 목소리'),
-      list.length > 0 && h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))) || '',
+      list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
       ai.supported && aiRow() || '');
   };
   function aiRow() {
