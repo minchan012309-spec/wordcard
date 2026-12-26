@@ -215,6 +215,7 @@ const PREFS = 'wordcard:view';
 /** ex 예문, ko 예문 해석(학습), listKo 예문 해석(단어장), write 스펠에서 쓸 것 */
 export const prefs = { ex: true, ko: false, listKo: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, voice: '', multi: false, need: 'one', home: 'grid', zWord: 1, zMean: 1, zEx: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
+prefs.voice = ai.RENAMED[prefs.voice] || prefs.voice;
 export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
 
 // 글자 크기는 화면 전체에 배율로 건다. 인쇄물은 인쇄 화면의 글자 크기를 따로 쓴다.

@@ -8,6 +8,8 @@ const TRIES = 'wordcard:ai-voice-tries';
 const base = new URL('../', import.meta.url);
 
 export const VOICES = [['ai:af_heart', 'AI 여자 목소리'], ['ai:am_michael', 'AI 남자 목소리']];
+/** 목소리를 바꾸면 { 예전: 새것 }으로 적는다. 예전 것을 골라 둔 기기를 새 목소리로 이어 준다. */
+export const RENAMED = {};
 export const isAi = (voice) => VOICES.some(([v]) => v === voice);
 export const supported = ['Worker', 'caches', 'DecompressionStream', 'AudioContext', 'WebAssembly'].every((k) => k in window) && !!window.crypto?.subtle;
 export const installed = () => supported && localStorage.getItem(READY) === '1';
@@ -153,7 +155,15 @@ async function store(key, sound, type) {
     (await saved()).add(key);
   } catch (err) { console.warn('AI voice', err); }   // 저장 공간이 모자라도 소리는 튼다
 }
-const saved = () => (made ||= caches.open(CACHE).then((c) => c.keys()).then((all) => new Set(all.map((r) => r.url))));
+const saved = () => (made ||= (async () => {
+  const cache = await caches.open(CACHE);
+  const all = await cache.keys();
+  // 더 쓰지 않는 목소리로 만든 소리는 지운다.
+  const old = Object.keys(RENAMED).map((v) => new URL(`ai-voice/${v.slice(3)}/`, base).href);
+  const isOld = (r) => old.some((o) => r.url.startsWith(o));
+  await Promise.all(all.filter(isOld).map((r) => cache.delete(r)));
+  return new Set(all.filter((r) => !isOld(r)).map((r) => r.url));
+})());
 function keep(key, sound) {
   memory.delete(key);
   memory.set(key, sound);

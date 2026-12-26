@@ -80,7 +80,7 @@ async function install() {
   if (sum !== SOURCE.sha256) throw new Error('model checksum');
   await (await caches.open(CACHE)).put(MODEL, new Response(model));
   // 인터넷이 없어도 나오게 나머지 파일도 미리 받아 둔다.
-  await Promise.all(['ort-wasm-simd-threaded.js', 'ort-wasm-simd-threaded.wasm', 'us_gold.json', 'us_silver.json', 'bart-us.json', 'bart-us.bin', 'af_heart.bin', 'am_michael.bin']
+  await Promise.all(['ort-wasm-simd-threaded.js', 'ort-wasm-simd-threaded.wasm', 'us_gold.json', 'us_silver.json', 'bart-us.json', 'bart-us.bin', 'af_heart.bin', 'am_michael.bin', 'af_sarah.bin', 'am_fenrir.bin']
     .map(async (n) => { await (await file(n)).arrayBuffer(); }));
 }
 
