@@ -13,6 +13,13 @@ const STAGE_NAMES = ['암기', '리콜', '스펠'];
 const button = (text, onclick, cls = '', key) => h('button', { type: 'button', class: `btn ${cls}`, onclick }, text, key && h('kbd', null, key));
 const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
 const onButton = (e) => e.target.closest?.('button, a, summary');
+/** 뜻을 편 다음: 스페이스는 몰라요, 엔터는 알아요. 누르고 있는 동안 여러 장이 넘어가지 않게 한 번만 받는다. */
+function answerKey(e, no, yes) {
+  const pick = { ' ': no, 1: no, Enter: yes, 2: yes }[e.key];
+  if (!pick || e.repeat || onButton(e)) return;
+  e.preventDefault();
+  pick();
+}
 
 /**
  * 공부 화면의 틀.
@@ -34,6 +41,8 @@ function board(id, head, options) {
     bar, progress, opts, h('div', { class: 's-body' }, ask, main), act);
   const applyPrefs = () => { el.classList.toggle('no-ex', !prefs.ex); el.classList.toggle('no-ko', !prefs.ko); };
   applyPrefs();
+  // 마우스로 누른 버튼에 초점이 남아 있으면 스페이스와 엔터가 그 버튼을 또 누른다.
+  el.addEventListener('click', (e) => { if (e.detail) document.activeElement?.closest('button')?.blur(); });
   return {
     el, bar, main, act, applyPrefs,
     /** 한 문제를 그린다. mode는 화면 종류를 나타내는 클래스 */
@@ -106,16 +115,15 @@ export function cardsView(id) {
     b.show({
       mode: 'cards', question: bigWord(w.word), tool: wordTools(id, w),
       answer: open ? senseList(w) : hiddenSenses(w, flip),
-      actions: open ? [button('몰라요', () => sort(false), 'no', '1'), button('알아요', () => sort(true), 'primary', '2')] : [button('뜻 보기', flip, 'primary', 'Space')],
+      actions: open ? [button('몰라요', () => sort(false), 'no', 'Space'), button('알아요', () => sort(true), 'primary', 'Enter')] : [button('뜻 보기', flip, 'primary', 'Space')],
     });
   }
   setKeys((e) => {
     if (i >= words.length || typing(e)) return;
-    if (e.key === ' ') { if (onButton(e)) return; e.preventDefault(); flip(); }
-    else if (e.key === 'ArrowRight') move(1);
+    if (e.key === 'ArrowRight') move(1);
     else if (e.key === 'ArrowLeft') move(-1);
-    else if (e.key === '1') sort(false);
-    else if (e.key === '2') sort(true);
+    else if (open) answerKey(e, () => sort(false), () => sort(true));
+    else if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !onButton(e)) { e.preventDefault(); flip(); }
   });
   draw();
   return b.el;
@@ -223,11 +231,11 @@ export function learnView(id, stageNo, sectionNo) {
     const base = { question: bigWord(w.word), tool: wordTools(id, w) };
     const no_ = () => { wrong(); fail(); };
     const open = () => {
-      b.show({ ...base, mode: 'question', answer: senseList(w), actions: [button('모르겠어요', no_, 'no', '1'), button('알아요', pass, 'primary', '2')] });
-      keys = (e) => { if (e.key === '1') no_(); else if (e.key === '2') pass(); };
+      b.show({ ...base, mode: 'question', answer: senseList(w), actions: [button('모르겠어요', no_, 'no', 'Space'), button('알아요', pass, 'primary', 'Enter')] });
+      keys = (e) => answerKey(e, no_, pass);
     };
     b.show({ ...base, mode: 'question', answer: hiddenSenses(w, open), actions: [button('뜻 확인', open, 'primary', 'Space')] });
-    keys = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !onButton(e)) { e.preventDefault(); open(); } };
+    keys = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !onButton(e)) { e.preventDefault(); open(); } };
   }
 
   function recall(w) {

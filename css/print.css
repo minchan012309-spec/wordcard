@@ -80,12 +80,11 @@ mark { background: none; color: inherit; }
 /* 한 줄씩: 표제어도 유의어·반의어도 높이가 같은 한 줄이다 */
 .list .b-col { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
 .l-row { min-height: 0; display: grid; grid-template-columns: 8mm 36mm minmax(0, 1fr); align-items: center; border-bottom: .2mm solid var(--hair); }
-.l-row strong { font-weight: 600; font-size: 1.12em; line-height: 1.2; overflow-wrap: normal; padding-right: 2mm; }
+/* 표제어와 유의어·반의어는 굵기가 같다 */
+.l-row strong { font-weight: 400; font-size: 1.12em; line-height: 1.2; overflow-wrap: normal; padding-right: 2mm; }
 .l-row strong.xlong { font-size: 1em; }
-.l-row:is(.syn, .ant) strong { font-weight: 400; }
 .l-row p { display: flex; align-items: baseline; font-size: 1.04em; line-height: 1.24; color: #2a303b; }
-.l-row p > :is(i, .pos) { flex: none; }
-.l-row p i { width: 3.6mm; font-style: normal; font-size: .9em; color: #9298a3; }
+.l-row p > .pos { flex: none; }
 .c1 .l-row { grid-template-columns: 8mm 62mm minmax(0, 1fr); }
 .c3 .l-row { grid-template-columns: 7mm 23mm minmax(0, 1fr); }
 :is(.c3, .c4) .l-row strong { font-size: 1em; padding-right: 1mm; }
@@ -110,7 +109,7 @@ mark { background: none; color: inherit; }
 .rows li > b.xlong { font-size: .92em; }
 .rows li > div, .letters { flex: 1; display: flex; }
 .letters span { flex: 1; color: var(--pen); font-weight: 600; font-size: 1.1em; }
-.bank { display: flex; align-items: baseline; gap: 4mm; padding: 1.4mm 0 1.6mm; }
+.bank { display: flex; align-items: baseline; gap: 4mm; margin: 1.2mm 0 1.6mm; padding: 1.5mm 3.2mm; border: .25mm solid #6b7280; border-radius: 1.4mm; }
 .bank > span { flex: none; color: var(--pen); font-weight: 700; }
 .bank p { flex: 1; display: flex; flex-wrap: wrap; gap: .4mm 5.4mm; font-weight: 600; }
 .cloze { columns: 2; column-gap: 8mm; }

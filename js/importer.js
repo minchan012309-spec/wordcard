@@ -1,5 +1,5 @@
 // 붙여넣은 글이나 엑셀 시트를 단어 목록으로 바꾼다. 순수 함수만 둔다.
-import { clean, emptyWord, isPos, parseSenses, parseRelated, parseExamples, parseLevel } from './word.js';
+import { clean, emptyWord, isPos, parsePos, parseSenses, parseRelated, parseExamples, parseLevel } from './word.js';
 
 /** 양식·내보내기·AI 프롬프트가 모두 이 열 이름과 순서를 쓴다. */
 export const TEMPLATE_COLUMNS = ['Day', '중요도', '단어', '품사 및 뜻', '유의어 (=)', '반의어 (↔)', '영어 예문', '한글 해석', '파생어·참고어', '어원'];
@@ -242,6 +242,11 @@ export function fillMissing(words, others) {
   for (const w of words) {
     const twins = others.filter((o) => same(o.word, w.word));
     if (!w.senses.length) w.senses = (twins.find((o) => o.senses.length)?.senses || []).map((s) => ({ ...s }));
+    // 파생어는 다른 시트의 파생어 칸에 'metaphorical ⓐ 비유적인'처럼 품사가 적혀 있다.
+    if (w.senses.length === 1 && !w.senses[0].pos) {
+      const re = new RegExp(`(?<![A-Za-z])${escapeRe(w.word)}\\s+(\\S+)`, 'i');
+      w.senses[0].pos = others.map((o) => parsePos(re.exec(`${o.derived}\n${o.origin}`)?.[1] || '')[0]).find(Boolean) || '';
+    }
     for (const f of ['syn', 'ant']) {
       for (const x of w[f]) x.note ||= twins.flatMap((o) => o[f]).find((y) => y.note && same(y.w, x.w))?.note || '';
     }

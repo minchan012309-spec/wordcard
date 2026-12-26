@@ -12,7 +12,7 @@ import { missing } from './deck.js';
 const KEY = 'wordcard:print';
 const DEFAULTS = {
   font: 'Pretendard',
-  book: { style: 'basic', cols: 'auto', size: 9, hide: 'none', show: { rel: true, ex: true, exKo: true, derived: false, origin: false } },
+  book: { style: 'basic', cols: 'auto', size: 9, hide: 'none', show: { pos: true, rel: true, ex: true, exKo: true, derived: false, origin: false } },
   exam: { size: 8.5, meaning: 30, syn: 20, ant: 10, cloze: 14, pages: 'both' },
 };
 function loadOptions() {
@@ -72,7 +72,7 @@ export function printView(id, kind) {
       if (!ctx.words.length) { sheets.replaceChildren(); note.textContent = '이 범위에 단어가 없어요.'; return; }
       if (kind === 'book') {
         const { pages, total } = o.style === 'list' ? layoutList(ctx) : layoutBook(ctx);
-        note.textContent = `${total}단어, A4 ${pages.length}장`;
+        note.textContent = `${total}${o.style === 'list' ? '줄' : '단어'}, A4 ${pages.length}장`;
         sheets.replaceChildren(...pages);
       } else {
         exam ||= buildExam(ctx.words);
@@ -131,13 +131,14 @@ export function printView(id, kind) {
     group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지'], ['SUIT', '수트']], (v) => { options.font = v; render(); })),
     kind === 'book' ? [
       group('단어장 모양', segment('단어장 모양', o.style, [['basic', '기본'], ['list', '유반의어도 한 줄씩']], setStyle)),
-      onlyIn('list', h('p', { class: 'hint' }, '유의어·반의어도 일반 단어처럼 번호와 뜻을 붙여 한 줄에 하나씩 넣어요. 예문은 빠져요.')),
+      onlyIn('list', h('p', { class: 'hint' }, '유의어·반의어도 일반 단어처럼 번호와 뜻을 붙여 한 줄에 하나씩 넣고, 뜻이 여러 개면 뜻마다 한 줄씩 써요. 예문은 빠져요.')),
       group('한 줄에 단어 수', segment('한 줄에 단어 수', o.cols, [['auto', '자동'], ...[1, 2, 3, 4].map((n) => [n, `${n}개`])], (v) => { o.cols = v; render(); })),
       onlyIn('basic', h('p', { class: 'hint' }, '자동은 예문이 있으면 1개, 없으면 2개로 맞춰요.')),
       number('글자 크기 (pt)', o.size, 6, 14, (v) => { o.size = v; render(); }, '0.5'),
       group('가리기', segment('가리기', o.hide, [['none', '없음'], ['meaning', '뜻 빈칸'], ['word', '단어 빈칸']], (v) => { o.hide = v; render(); })),
       h('p', { class: 'hint' }, '미리보기에서 글자를 선택하면 형광펜과 글자색을 칠할 수 있어요.'),
       group('넣을 내용', h('div', { class: 'checks' }, show('rel', '유의어·반의어'),
+        onlyIn('list', show('pos', '품사')),
         onlyIn('basic', show('ex', '예문'), show('exKo', '예문 해석'), show('derived', '파생어'), show('origin', '어원')))),
     ] : [
       h('div', { class: 'pair' }, [['meaning', '뜻 쓰기'], ['syn', '유의어 쓰기'], ['ant', '반의어 쓰기'], ['cloze', '예문 빈칸']].map(([k, label]) => number(label, o[k], 0, 100, (v) => { o[k] = v; render(); }))),
@@ -179,11 +180,11 @@ const painter = (w, marks = []) => (field, text, head) => {
 };
 
 /** 단어장 한 장. 높이를 잴 수 있게 host에 붙여서 돌려준다. */
-function bookPage(ctx, count, cls, total) {
+function bookPage(ctx, count, cls, total, unit = '단어') {
   const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
   const page = paper(ctx, `book c${count} ${cls}`,
     h('header', { class: 'p-head' }, paperTitle(ctx.title, ctx.range),
-      h('div', null, h('p', null, `총 ${total}단어`), h('p', null, '이름', h('span', { class: 'rule' })))),
+      h('div', null, h('p', null, `총 ${total}${unit}`), h('p', null, '이름', h('span', { class: 'rule' })))),
     h('div', { class: 'b-cols' }, cols), h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
   ctx.host.append(page);
   return { page, cols, limit: cols[0].clientHeight };
@@ -255,6 +256,13 @@ function layoutList(ctx) {
     const { marks = [] } = store.wordProgress(id, w.id);
     const paint = painter(w, marks);
     const whole = senses.map((s) => s.ko).join(' / ');
+    const same = senses.every((s) => s.pos === senses[0].pos) ? senses[0]?.pos : '';
+    // 유의어·반의어의 품사는 짝이 되는 뜻의 품사와 같다. 숙어의 짝이 한 단어면 뜻을 보고 동사만 가려낸다.
+    const posOf = (g, r) => {
+      const pos = g.n ? g.pos : same;
+      return pos !== '숙' || /\s/.test(r.w) ? pos : /다$/.test(g.ko || whole) ? '동' : '';
+    };
+    const line = (pos, ...text) => !hideMeaning && h('p', null, o.show.pos && posMark(pos), h('span', null, text));
     // 유의어는 짝이 되는 뜻을, 반의어는 단어장에 적힌 제 뜻을 쓴다.
     const relatives = (g, key) => {
       const text = relText(g[key]);
@@ -265,16 +273,17 @@ function layoutList(ctx) {
         const from = at, end = from + r.w.length, note = end + 2;
         at = r.note ? note + r.note.length + 3 : end + 2;
         return row(key, w, r.w, part(from, end),
-          !hideMeaning && h('p', null, r.note ? part(note, note + r.note.length) : key === 'syn' ? g.ko || whole : `${w.word}의 반의어`));
+          line(posOf(g, r), r.note ? part(note, note + r.note.length) : key === 'syn' ? g.ko || whole : `${w.word}의 반의어`));
       });
     };
     return [
-      row('head', w, w.word, paint('word', w.word), senses.map((s) => h('p', null, senses.length > 1 && h('i', null, s.n), !hideMeaning && [posMark(s.pos), paint(`ko${s.n}`, s.ko)]))),
+      // 뜻이 여러 개면 뜻마다 한 줄씩 쓴다.
+      ...(senses.length ? senses : [{ n: 0, pos: '', ko: '' }]).map((s) => row('head', w, w.word, paint('word', w.word), line(s.pos, paint(`ko${s.n}`, s.ko)))),
       ...(o.show.rel ? [...senses, { n: 0, ...loose }].flatMap((g) => [...relatives(g, 'syn'), ...relatives(g, 'ant')]) : []),
     ];
   });
 
-  const newPage = () => { const p = bookPage(ctx, count, stack ? 'list stack' : 'list', rows.length); p.page.style.setProperty('--rows', perCol); return p; };
+  const newPage = () => { const p = bookPage(ctx, count, stack ? 'list stack' : 'list', rows.length, '줄'); p.page.style.setProperty('--rows', perCol); return p; };
   const pages = [newPage()];
   let col = 0, used = 0, last = null;
   for (const el of rows) {
