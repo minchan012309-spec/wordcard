@@ -416,7 +416,7 @@ td small { display: block; color: var(--soft); font-size: .86rem; }
 .mine-box .nope + .mine { margin-top: -10px; }
 .many .s-main > .hint { margin-bottom: 14px; font-size: 1.05rem; }
 .covered { cursor: pointer; }
-.covered :is(.ko, .related > span, .ex-ko > span), .no-ko .ex-ko:not(.peek) > span { color: transparent; background: var(--bone); border-radius: 7px; user-select: none; -webkit-user-select: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.covered :is(.ko, .related > span, .ex-ko > span), .no-ko .ex-ko:not(.peek) > span { color: transparent; background: var(--fill); border-radius: 7px; user-select: none; -webkit-user-select: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .covered .related i { color: transparent; }
 .no-ko .ex-ko { cursor: pointer; }
 .no-ko .s-q > .example .ex-ko:not(.peek) > span { background: var(--fill); }
