@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseTable, detectColumns, buildWords, checkWords, chooseSheets, headwordPattern, TEMPLATE_COLUMNS } from '../js/importer.js';
+import { parseTable, detectColumns, buildWords, checkWords, chooseSheets, fillMissing, headwordPattern, TEMPLATE_COLUMNS } from '../js/importer.js';
 import { parseSenses, parseRelated, parseExamples, parseLevel, formatSenses, formatRelated, formatExamples, formatExamplesKo, briefMeaning, bySense } from '../js/word.js';
 import { AI_PROMPT } from '../js/prompt.js';
 import { readExcel } from '../vendor/excel.js';
@@ -144,6 +144,34 @@ test('예문: 개수가 달라도 번호로 짝짓고, 끊긴 줄은 잇는다',
   assert.deepEqual(parseExamples('We walked along the river\nand talked.', '우리는 강을 따라 걸으며 이야기했다.').map((e) => e.en), ['We walked along the river and talked.']);
   assert.deepEqual(parseExamples('I run.\n나는 달린다.', '').map((e) => [e.en, e.ko]), [['I run.', '나는 달린다.']]);
   assert.equal(parseExamples('He left (again).', '')[0].src, '');
+});
+
+test('유의어·반의어를 한 줄에 하나씩 적은 표', () => {
+  const REL = [['Day', '번호', '기준 단어', '출처 구분', '의미/문맥', '관계', '관련 단어', '뜻 및 비고'],
+    ['Day 01', '1', 'decline', '표제어 의미', '1번 뜻 (ⓥ)', '유의어', 'decrease', '양이 적어지다'],
+    ['Day 01', '1', 'decline', '표제어 의미', '1번 뜻 (ⓥ)', '반의어', 'increase', '양이 적어지다'],
+    ['Day 01', '1', 'decline', '표제어 의미', '2번 뜻 (ⓥ)', '유의어', 'refuse', '받지 않겠다고 하다'],
+    ['Day 01', '1', 'decline', '표제어 의미', '2번 뜻 (ⓥ)', '반의어', 'accept', '받아들이다 (반의)'],
+    ['Day 01', '1', 'declining', '파생어', '줄어드는', '유의어', 'falling', 'declining의 유의어'],
+    ['Day 01', '1', 'declining', '파생어', '줄어드는', '반의어', 'rising', '올라가는 (declining의 반의어)'],
+    ['Day 01', '1', 'decline', '비교/참고(cf.)', '-', '비교어(cf.)', 'incline', '기울다'],
+    ['Day 01', '2', 'harbor', '비교/참고(cf.)', '-', '비교어(cf.)', 'port', '항구 도시']];
+  const map = detectColumns(REL);
+  assert.deepEqual(map.columns, ['group', 'no', 'word', '', 'meaning', 'relKind', 'relWord', 'meaning']);
+  const { words } = buildWords(REL, map);
+  assert.deepEqual(words.map((w) => w.word), ['decline', 'declining', 'harbor']);
+  const [a, b, c] = words;
+  assert.deepEqual(a.senses, [{ n: 1, pos: '동', ko: '양이 적어지다' }, { n: 2, pos: '동', ko: '받지 않겠다고 하다' }]);
+  assert.deepEqual([names(a.syn), names(a.ant), a.derived], [['1decrease', '2refuse'], ['1increase', '2accept(받아들이다)'], 'cf. incline 기울다']);
+  assert.deepEqual([b.senses.map((s) => s.ko), names(b.syn), names(b.ant)], [['줄어드는'], ['1falling'], ['1rising(올라가는)']]);
+  assert.deepEqual(c.senses, []);
+
+  // 단어장 시트가 있으면 그쪽을 먼저 고르고, 빠진 뜻은 그 시트에서 채운다.
+  const BOOK = [['단어', '뜻', '반의어'], ['decline', 'ⓥ 줄어들다', 'increase (늘어나다)'], ['harbor', 'ⓝ 항구', '']];
+  const sheets = chooseSheets([{ name: '관계', rows: REL }, { name: '단어장', rows: BOOK }]);
+  assert.deepEqual(sheets.map((s) => s.name), ['단어장', '관계']);
+  fillMissing(words, sheets[0].words);
+  assert.deepEqual([names(a.ant), c.senses.map((s) => s.ko)], [['1increase(늘어나다)', '2accept(받아들이다)'], ['항구']]);
 });
 
 test('중요도', () => assert.deepEqual(['★★☆', '⭐', '3', '상', ''].map(parseLevel), [2, 1, 3, 3, 0]));

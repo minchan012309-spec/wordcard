@@ -105,6 +105,13 @@ kbd { font: 600 .75rem var(--body); border: 1px solid currentColor; border-radiu
 /* 입력 */
 .field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .field > span { font-weight: 600; font-size: .92rem; }
+.folder-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.folder-head span { font-weight: 600; font-size: .92rem; }
+.folder-head .text-btn { min-height: 0; margin: -8px; padding: 8px; font-size: .92rem; white-space: nowrap; }
+.no-folder { display: flex; align-items: center; min-height: 44px; padding: 9px 12px; border-radius: 12px; background: var(--fill); color: var(--soft); }
+.new-folder { position: relative; }
+.new-folder input { padding-right: 48px; }
+.new-folder .icon-btn { position: absolute; right: 2px; top: 2px; color: var(--blue); }
 input[type="text"], input[type="number"], select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 textarea { resize: vertical; line-height: 1.5; }
 .segment { display: flex; max-width: 100%; overflow-x: auto; background: var(--fill); border-radius: 13px; padding: 4px; }

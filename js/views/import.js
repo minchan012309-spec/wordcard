@@ -1,6 +1,6 @@
 import { h, topbar, go, toast, refresh } from '../ui.js';
 import * as store from '../store.js';
-import { FIELDS, parseTable, detectColumns, buildWords, checkWords, chooseSheets } from '../importer.js';
+import { FIELDS, parseTable, detectColumns, buildWords, checkWords, chooseSheets, fillMissing } from '../importer.js';
 import { formatSenses, formatRelated } from '../word.js';
 import { AI_PROMPT } from '../prompt.js';
 import { folderPicker } from './manage.js';
@@ -72,6 +72,7 @@ export function importView(folderId = '') {
 
   function draw(active) {
     const { words, skipped } = buildWords(rows, map);
+    fillMissing(words, sheets.flatMap((s, i) => (i === active ? [] : s.words || [])));
     const notes = checkWords(words);
     const flagged = notes.filter((n) => n.length).length;
     const ready = words.length > 0 && map.columns.includes('meaning') && map.columns.includes('word');
@@ -86,7 +87,7 @@ export function importView(folderId = '') {
           FIELDS.map(([id, label]) => h('option', { value: id, selected: id === field }, label))),
         h('span', { class: 'col-sample' }, String(firstRow[c] ?? ''))))));
     result.replaceChildren(
-      sheets.length > 1 ? h('label', { class: 'field' }, h('span', null, `시트 ${sheets.length}개 중에서 가장 자세한 것을 골랐어요`),
+      sheets.length > 1 ? h('label', { class: 'field' }, h('span', null, active ? '직접 고른 시트예요. 맨 위에 있는 시트가 가장 자세해요' : `시트 ${sheets.length}개 중에서 가장 자세한 것을 골랐어요`),
         h('select', { onchange: (e) => pick(Number(e.target.value)) },
           sheets.map((s, i) => h('option', { value: String(i), selected: i === active }, `${s.name} (${s.count}단어)`)))) : '',
       h('section', { class: 'panel' },

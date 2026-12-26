@@ -11,6 +11,8 @@ export const FIELDS = [
   ['syn', '유의어'],
   ['ant', '반의어'],
   ['rel', '유·반의어가 한 칸에'],
+  ['relWord', '관련 단어 (한 줄에 하나)'],
+  ['relKind', '관계 (유의어인지 반의어인지)'],
   ['ex', '예문'],
   ['exKo', '예문 해석'],
   ['src', '예문 출처'],
@@ -25,6 +27,7 @@ export const FIELDS = [
 
 // 위에 있는 규칙이 먼저 적용된다. 제목은 소문자로 바꾸고 기호·숫자·공백을 뺀 뒤 비교한다.
 const HEADER_RULES = [
+  ['meaning', /^(뜻|의미).*비고/],
   ['skip', /영영|영어뜻|정의|englishdefinition|englishmeaning|비고|메모|체크|check|remark|^notes?$/],
   ['rel', /유반의|(유의|동의).*(반의|반대)|syn.*ant/],
   ['exKo', /(예문|예시|문장|example|sentence|문장).*(해석|뜻|번역|한글|한국어|우리말|korean|mean|trans)|(한글|한국어|우리말|korean).*(해석|번역|예문|translation|sentence)|^(해석|번역|translation|문장해석)$/],
@@ -46,6 +49,10 @@ const HEADER_RULES = [
 
 const HANGUL = /[가-힣]/;
 const LATIN = /[A-Za-z]/;
+// 유의어·반의어를 한 줄에 하나씩 적은 표에서 쓰는 말
+const REL_KIND = /^(유의어|동의어|유사어|반의어|반대어|반대말|비교어|참고어|파생어|syn(onym)?s?|ant(onym)?s?|cf)(?![a-z]).{0,8}$/i;
+const REL_SIDE = [['ant', /^(반|ant)/i], ['syn', /^(유|동의|syn)/i]];
+const SENSE_TAG = /^(?:(\d{1,2})\s*번(?:째)?\s*뜻|대표\s*뜻)\s*(?:\(([^)]*)\))?$/;
 const blank = (row) => !row.some((c) => clean(c));
 
 // ── 글자 → 표 ─────────────────────────────────────────────
@@ -124,6 +131,7 @@ export function detectColumns(rows) {
       const cells = body.map((r) => clean(r[c])).filter(Boolean);
       if (cells.length && cells.every((s) => /^(\d{1,2}|-)$/.test(s))) columns[c] = 'sense';
     });
+    findRelations(columns, body);
     // 뜻 열이 따로 없으면 '해석' 열이 뜻이다.
     if (!columns.includes('meaning') && !columns.includes('ex') && columns.includes('exKo')) {
       columns[columns.indexOf('exKo')] = 'meaning';
@@ -131,6 +139,23 @@ export function detectColumns(rows) {
     return { header: i, columns };
   }
   return { header: -1, columns: guessByContent(rows, width) };
+}
+
+// '기준 단어 | 관계 | 관련 단어'처럼 관계 하나가 한 줄인 표인지 칸 내용으로 알아본다.
+function findRelations(columns, body) {
+  const most = (c, test) => {
+    const cells = body.map((r) => clean(r[c])).filter(Boolean);
+    return cells.length > 0 && cells.filter(test).length >= cells.length * 0.8;
+  };
+  const first = columns.indexOf('word');
+  const kind = columns.findIndex((f, c) => c !== first && most(c, (s) => REL_KIND.test(s)));
+  if (kind < 0) return;
+  const other = columns.findIndex((f, c) => c !== kind && c !== first
+    && ['derived', 'rel', 'syn', 'word', ''].includes(f) && most(c, (s) => LATIN.test(s) && !HANGUL.test(s)));
+  if (other < 0) return;
+  columns[kind] = 'relKind';
+  columns[other] = 'relWord';
+  if (!columns.includes('ex')) columns.forEach((f, c) => { if (f === 'src') columns[c] = ''; });
 }
 
 // 제목 줄이 없을 때: 글자 종류와 길이로 추측한다.
@@ -177,7 +202,8 @@ export function chooseSheets(sheets) {
     return { name, rows: body, map, words, guide: GUIDE_SHEET.test(name) };
   }).filter((s) => s.words.length && s.map.columns.includes('meaning'));
   const pool = usable.filter((s) => !s.guide);
-  const richness = (s) => new Set(s.map.columns.filter(Boolean)).size + (s.map.header >= 0 ? 100 : 0);
+  // 관계만 적은 시트는 단어장을 보충하는 표라서 뒤로 보낸다.
+  const richness = (s) => new Set(s.map.columns.filter(Boolean)).size + (s.map.header >= 0 ? 100 : 0) - (s.map.columns.includes('relKind') ? 50 : 0);
   pool.sort((a, b) => richness(b) - richness(a));
   const keys = (s) => s.words.map((w) => w.word.toLowerCase());
 
@@ -207,7 +233,20 @@ export function chooseSheets(sheets) {
       pool.splice(0, 0, { name: parts.map((s) => s.name).join(' + '), rows, map, words: buildWords(rows, map).words });
     }
   }
-  return pool.map((s) => ({ name: s.name, rows: s.rows, map: s.map, count: s.words.length }));
+  return pool.map((s) => ({ name: s.name, rows: s.rows, map: s.map, words: s.words, count: s.words.length }));
+}
+
+/** 비어 있는 뜻을 같은 파일의 다른 시트에서 찾아 채운다. */
+export function fillMissing(words, others) {
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  for (const w of words) {
+    const twins = others.filter((o) => same(o.word, w.word));
+    if (!w.senses.length) w.senses = (twins.find((o) => o.senses.length)?.senses || []).map((s) => ({ ...s }));
+    for (const f of ['syn', 'ant']) {
+      for (const x of w[f]) x.note ||= twins.flatMap((o) => o[f]).find((y) => y.note && same(y.w, x.w))?.note || '';
+    }
+  }
+  return words;
 }
 
 // ── 표 → 단어 ─────────────────────────────────────────────
@@ -218,7 +257,8 @@ const GROUP_ROW = /^(?:(?:day|unit|lesson|chapter)\s*\d+.*|\d+\s*(?:일차|과|�
 export function buildWords(rows, { header, columns }) {
   const words = [], skipped = [];
   const headerKey = header >= 0 ? rows[header].map(clean).join('|') : null;
-  let group = '', prevNo = '';
+  const relations = columns.includes('relKind') && columns.includes('relWord');
+  let group = '', prevNo = '', prev = null;
   for (const row of rows.slice(header + 1)) {
     if (blank(row) || row.map(clean).join('|') === headerKey) continue;
     const filled = row.map(clean).filter(Boolean);
@@ -237,39 +277,81 @@ export function buildWords(rows, { header, columns }) {
     const pron = /^(.*[A-Za-z.)])\s*(\[[^\]]*[^\x00-\x7f][^\]]*\]|\/[^/]*[^\x00-\x7f][^/]*\/)$/.exec(part.word);
     if (pron) part.word = pron[1];
     part.word = part.word.replace(/^\d+[.)]\s*/, '');
-    part.senses = parseSenses(join('meaning'), join('pos'));
+    if (relations) readRelation(part, row, columns, got);
+    else part.senses = parseSenses(join('meaning'), join('pos'));
     for (const [field, side] of [['syn', 'syn'], ['ant', 'ant'], ['rel', 'syn']]) {
       const r = parseRelated(join(field), side);
       part.syn.push(...r.syn);
       part.ant.push(...r.ant);
     }
     part.ex = parseExamples(join('ex'), join('exKo'), join('src'));
-    part.derived = join('derived');
+    part.derived ||= join('derived');
     part.origin = join('origin');
     const senseNo = Number(got.sense[0]) || 0;
 
-    const prev = words.at(-1);
+    // 관계 표에서는 같은 단어가 떨어져서 다시 나와도 한 단어다.
+    const seen = relations && part.word && words.find((w) => w.word.toLowerCase() === part.word.toLowerCase());
+    if (seen) { mergeRow(seen, part, true); prev = seen; continue; }
     const again = prev && part.word && part.word.toLowerCase() === prev.word.toLowerCase()
       && (!no || !prevNo || no === prevNo);
     // 단어 칸이 비었거나(병합된 칸) 같은 단어가 이어지면(뜻·예문마다 한 줄) 앞 단어에 합친다.
-    if (prev && (!part.word || again)) mergeRow(prev, part, senseNo);
+    if (prev && (!part.word || again)) mergeRow(prev, part);
     else if (LATIN.test(part.word)) {
       if (senseNo) retag(part, part.senses[0]?.n || 1);
       words.push(part);
+      prev = part;
       prevNo = no;
     } else skipped.push(filled.join(' ').slice(0, 60));
+  }
+  // 유의어가 없는 뜻은 관계 표에 안 나온다. 1, 2, 4처럼 빈 번호가 생기지 않게 다시 매긴다.
+  if (relations) {
+    for (const w of words) {
+      w.senses.sort((a, b) => a.n - b.n);
+      const now = new Map(w.senses.map((s, i) => [s.n, i + 1]));
+      w.senses.forEach((s, i) => { s.n = i + 1; });
+      for (const x of [...w.syn, ...w.ant]) x.n = now.get(x.n) || 0;
+    }
   }
   return { words, skipped };
 }
 
+// 관계 표의 한 줄. 관련 단어 왼쪽의 뜻은 표제어의 뜻, 오른쪽의 뜻은 관련 단어의 뜻이다.
+// 왼쪽에 '1번 뜻 (ⓐ)'처럼 번호만 있으면 오른쪽에 적힌 것이 표제어의 그 뜻이다.
+function readRelation(part, row, columns, got) {
+  const at = columns.indexOf('relWord');
+  const cells = (from, to) => columns.slice(from, to).map((f, i) => (f === 'meaning' ? clean(row[from + i]) : ''))
+    .filter((s) => s && !/^[-–—]$/.test(s));
+  let left = cells(0, at), right = cells(at + 1), pos = got.pos.join('\n');
+  const tag = left.map((s) => SENSE_TAG.exec(s)).find(Boolean);
+  const about = /\s*\([^()]*(?:유의|반의|표기)[^()]*\)$/;
+  // '부재 (반의)'처럼 관련 단어의 뜻이라고 적어 둔 것은 표제어의 뜻이 아니다.
+  if (tag) { pos ||= tag[2] || ''; if (!right.some((s) => about.test(s))) { left = right; right = []; } else left = []; }
+  part.senses = parseSenses(left.join('\n'), pos);
+  const number = tag ? Number(tag[1]) || 1 : 1;
+  if (tag && part.senses.length === 1) part.senses[0].n = number;
+  // '글자 그대로의 (metaphorical의 반의어)'에서 설명을 떼고, 뜻이 아닌 설명만 있으면 버린다.
+  const note = right.join(' ').replace(about, '');
+  const meaning = /의\s*(유의어|반의어)$|표기/.test(note) || left.includes(note) ? '' : note;
+  const word = got.relWord.join(' ');
+  const side = REL_SIDE.find(([, re]) => re.test(got.relKind[0] || ''))?.[0];
+  if (!word) return;
+  if (!side) { part.derived = `cf. ${word} ${meaning}`.trim(); return; }
+  const related = parseRelated(word, side);
+  part.syn = related.syn;
+  part.ant = related.ant;
+  const all = [...part.syn, ...part.ant];
+  if (all.length === 1) all[0].note ||= meaning;
+  if (tag || part.senses.length) retag(part, number);
+}
+
 const retag = (part, n) => { for (const f of ['syn', 'ant', 'ex']) part[f].forEach((x) => { x.n ||= n; }); };
 
-function mergeRow(prev, part) {
+function mergeRow(prev, part, keepNumber = false) {
   let n = 0;
   part.senses.forEach((s) => {
     const same = prev.senses.find((x) => x.ko === s.ko);
     if (same) { n = same.n; return; }
-    n = Math.max(0, ...prev.senses.map((x) => x.n)) + 1;
+    n = keepNumber && !prev.senses.some((x) => x.n === s.n) ? s.n : Math.max(0, ...prev.senses.map((x) => x.n)) + 1;
     prev.senses.push({ ...s, n, pos: s.pos || prev.senses.at(-1)?.pos || '' });
   });
   // 줄마다 뜻이 있으면, 그 줄의 유의어와 예문은 그 뜻의 것이다.

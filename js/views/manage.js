@@ -1,19 +1,49 @@
-import { h, go, ask, toast, refresh } from '../ui.js';
+import { h, go, ask, toast, refresh, icon } from '../ui.js';
 import * as store from '../store.js';
 import { TEMPLATE_COLUMNS } from '../importer.js';
 import { formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
 
-const NEW = '+';
-/** 폴더 고르기. '새 폴더 만들기'를 고르면 이름 칸이 나온다. */
+/** 폴더 고르기. 이름을 쓰고 체크 버튼이나 엔터를 누르면 폴더가 바로 만들어지고 골라진다. */
 export function folderPicker(current = '') {
-  const name = h('input', { type: 'text', maxlength: '60', placeholder: '새 폴더 이름', 'aria-label': '새 폴더 이름', hidden: true });
-  const select = h('select', { onchange: () => { name.hidden = select.value !== NEW; if (!name.hidden) name.focus(); } },
-    h('option', { value: '' }, '폴더 없음'),
-    store.folders().map((f) => h('option', { value: f.id, selected: f.id === current }, f.name)),
-    h('option', { value: NEW }, '새 폴더 만들기'));
+  const select = h('select', { 'aria-label': '폴더' });
+  const none = h('p', { class: 'no-folder' }, '폴더가 없습니다');
+  const name = h('input', {
+    type: 'text', maxlength: '60', placeholder: '새 폴더 이름', 'aria-label': '새 폴더 이름',
+    onkeydown: (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter') { e.preventDefault(); create(); }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); show(false); }
+    },
+  });
+  const making = h('div', { class: 'new-folder' }, name,
+    h('button', { class: 'icon-btn', type: 'button', 'aria-label': '폴더 만들기', onclick: create }, icon('check')));
+  const add = h('button', { class: 'text-btn', type: 'button', onclick: () => { show(making.hidden); if (!making.hidden) name.focus(); } });
+
+  function show(typing) {
+    const list = store.folders();
+    making.hidden = !typing;
+    select.hidden = typing || !list.length;
+    none.hidden = typing || !!list.length;
+    add.textContent = typing ? '취소' : '새 폴더 만들기';
+    if (!typing) name.value = '';
+    select.replaceChildren(h('option', { value: '' }, '폴더 없음'),
+      ...list.map((f) => h('option', { value: f.id, selected: f.id === current }, f.name)));
+  }
+  function create() {
+    const text = name.value.trim();
+    if (!text) { name.focus(); return; }
+    // 같은 이름의 폴더가 있으면 그 폴더를 고른다.
+    current = (store.folders().find((f) => f.name === text) || store.createFolder(text)).id;
+    show(false);
+  }
+  select.addEventListener('change', () => { current = select.value; });
+  show(false);
   return {
-    el: h('div', { class: 'field' }, h('label', { class: 'field' }, h('span', null, '폴더'), select), name),
-    value: () => (select.value !== NEW ? select.value : name.value.trim() ? store.createFolder(name.value.trim()).id : ''),
+    el: h('div', { class: 'field' }, h('div', { class: 'folder-head' }, h('span', null, '폴더'), add), select, none, making),
+    value: () => {
+      if (name.value.trim()) create();
+      return select.value;
+    },
   };
 }
 
