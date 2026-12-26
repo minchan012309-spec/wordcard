@@ -12,7 +12,7 @@ import { missing } from './deck.js';
 const KEY = 'wordcard:print';
 const DEFAULTS = {
   font: 'Pretendard',
-  book: { cols: 'auto', size: 9, hide: 'none', show: { rel: true, ex: true, exKo: true, derived: false, origin: false } },
+  book: { style: 'basic', cols: 'auto', size: 9, hide: 'none', show: { rel: true, ex: true, exKo: true, derived: false, origin: false } },
   exam: { size: 8.5, meaning: 30, syn: 20, ant: 10, cloze: 14, pages: 'both' },
 };
 function loadOptions() {
@@ -71,8 +71,8 @@ export function printView(id, kind) {
       const ctx = { id, host, title, range: rangeText(), words: words(), font: options.font, o };
       if (!ctx.words.length) { sheets.replaceChildren(); note.textContent = '이 범위에 단어가 없어요.'; return; }
       if (kind === 'book') {
-        const pages = layoutBook(ctx);
-        note.textContent = `${ctx.words.length}단어, A4 ${pages.length}장`;
+        const { pages, total } = o.style === 'list' ? layoutList(ctx) : layoutBook(ctx);
+        note.textContent = `${total}단어, A4 ${pages.length}장`;
         sheets.replaceChildren(...pages);
       } else {
         exam ||= buildExam(ctx.words);
@@ -114,6 +114,15 @@ export function printView(id, kind) {
   const fromInput = h('input', { type: 'number', min: '1', value: '1', inputmode: 'numeric', onchange: (e) => { from = Math.max(1, Math.min(Number(e.target.value) || 1, inGroups().length)); e.target.value = String(from); if (to && to < from) { to = from; toInput.value = String(to); } redraw(); } });
   const resetRange = () => { from = 1; to = 0; fromInput.value = '1'; toInput.value = String(inGroups().length); redraw(); };
 
+  // 한 줄씩 모양에서는 예문처럼 못 쓰는 설정을 숨긴다.
+  const onlyIn = (style, ...els) => els.map((el) => { el.dataset.style = style; el.hidden = o.style !== style; return el; });
+  const setStyle = (v) => {
+    o.style = v;
+    for (const el of controls.querySelectorAll('[data-style]')) el.hidden = el.dataset.style !== v;
+    render();
+  };
+  const show = (k, label) => check(label, o.show[k], (on) => { o.show[k] = on; render(); });
+
   const controls = h('aside', { class: 'controls' },
     h('button', { class: 'btn primary wide', type: 'button', onclick: () => window.print() }, '인쇄 또는 PDF 저장'), note,
     field('제목', h('input', { type: 'text', id: 'print-title', value: title, maxlength: '80', oninput: (e) => { title = e.target.value; render(); } })),
@@ -121,13 +130,15 @@ export function printView(id, kind) {
     group(groups.length ? '그중 몇 번째 단어부터 몇 번째까지' : '몇 번째 단어부터 몇 번째까지', h('div', { class: 'range' }, fromInput, '~', toInput)),
     group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지'], ['SUIT', '수트']], (v) => { options.font = v; render(); })),
     kind === 'book' ? [
+      group('단어장 모양', segment('단어장 모양', o.style, [['basic', '기본'], ['list', '유반의어도 한 줄씩']], setStyle)),
+      onlyIn('list', h('p', { class: 'hint' }, '유의어·반의어도 일반 단어처럼 번호와 뜻을 붙여 한 줄에 하나씩 넣어요. 예문은 빠져요.')),
       group('한 줄에 단어 수', segment('한 줄에 단어 수', o.cols, [['auto', '자동'], ...[1, 2, 3, 4].map((n) => [n, `${n}개`])], (v) => { o.cols = v; render(); })),
-      h('p', { class: 'hint' }, '자동은 예문이 있으면 1개, 없으면 2개로 맞춰요.'),
+      onlyIn('basic', h('p', { class: 'hint' }, '자동은 예문이 있으면 1개, 없으면 2개로 맞춰요.')),
       number('글자 크기 (pt)', o.size, 6, 14, (v) => { o.size = v; render(); }, '0.5'),
       group('가리기', segment('가리기', o.hide, [['none', '없음'], ['meaning', '뜻 빈칸'], ['word', '단어 빈칸']], (v) => { o.hide = v; render(); })),
       h('p', { class: 'hint' }, '미리보기에서 글자를 선택하면 형광펜과 글자색을 칠할 수 있어요.'),
-      group('넣을 내용', h('div', { class: 'checks' }, [['rel', '유의어·반의어'], ['ex', '예문'], ['exKo', '예문 해석'], ['derived', '파생어'], ['origin', '어원']]
-        .map(([k, label]) => check(label, o.show[k], (on) => { o.show[k] = on; render(); })))),
+      group('넣을 내용', h('div', { class: 'checks' }, show('rel', '유의어·반의어'),
+        onlyIn('basic', show('ex', '예문'), show('exKo', '예문 해석'), show('derived', '파생어'), show('origin', '어원')))),
     ] : [
       h('div', { class: 'pair' }, [['meaning', '뜻 쓰기'], ['syn', '유의어 쓰기'], ['ant', '반의어 쓰기'], ['cloze', '예문 빈칸']].map(([k, label]) => number(label, o[k], 0, 100, (v) => { o[k] = v; render(); }))),
       h('p', { class: 'hint' }, '한 장을 넘으면 문항 수를 자동으로 줄입니다. 유의어나 반의어가 없는 단어는 문제로 나오지 않아요.'),
@@ -152,21 +163,39 @@ const two = (n) => String(n).padStart(2, '0');
 
 const paper = ({ font, o }, cls, ...content) => h('section', { class: `paper ${cls}`, style: `--print-font:"${font}";--fs:${o.size}pt` }, content);
 
+/** 칸 하나에서 from부터 to까지를 칠한 표시와 함께 그린다. */
+const marked = (text, marks, field) => (from, to) => pieces(text, marks, field, from, to)
+  .map((p) => (p.styles.length ? h('mark', { class: p.styles.map((c) => `m-${c}`).join(' ') }, p.text) : p.text));
+
 /**
  * 칠한 표시를 입혀 한 칸을 그리는 함수를 만든다.
  * head를 주면 예문 속 표제어를 head(내용)으로 감싼다.
  */
 const painter = (w, marks = []) => (field, text, head) => {
-  const draw = (from, to) => pieces(text, marks, field, from, to)
-    .map((p) => (p.styles.length ? h('mark', { class: p.styles.map((c) => `m-${c}`).join(' ') }, p.text) : p.text));
+  const draw = marked(text, marks, field);
   const m = head && headwordPattern(w.word)?.exec(text);
   const end = m && m.index + m[0].length;
   return h('span', { 'data-f': field }, m ? [draw(0, m.index), head(draw(m.index, end)), draw(end, text.length)] : draw(0, text.length));
 };
 
+/** 단어장 한 장. 높이를 잴 수 있게 host에 붙여서 돌려준다. */
+function bookPage(ctx, count, cls, total) {
+  const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
+  const page = paper(ctx, `book c${count} ${cls}`,
+    h('header', { class: 'p-head' }, paperTitle(ctx.title, ctx.range),
+      h('div', null, h('p', null, `총 ${total}단어`), h('p', null, '이름', h('span', { class: 'rule' })))),
+    h('div', { class: 'b-cols' }, cols), h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
+  ctx.host.append(page);
+  return { page, cols, limit: cols[0].clientHeight };
+}
+const numbered = (pages) => pages.map(({ page }, i) => {
+  page.querySelector('footer span').textContent = `${i + 1} / ${pages.length}`;
+  return page;
+});
+
 /** 단어장. 한 단어가 한 줄이고, 줄 사이는 가는 선 하나로만 나눈다. */
 function layoutBook(ctx) {
-  const { id, o, words, title, range, host } = ctx;
+  const { id, o, words } = ctx;
   const hasEx = o.show.ex && words.some((w) => w.ex.length);
   // 자동: 예문이 있으면 1단, 없으면 2단
   const count = o.cols === 'auto' ? (hasEx ? 1 : 2) : o.cols;
@@ -191,16 +220,7 @@ function layoutBook(ctx) {
         h('div', null, g.ko && meaning(g), rel(g, paint)),
         o.show.ex && g.ex.length > 0 && h('div', null, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))))), more));
   };
-  const newPage = () => {
-    const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
-    const body = h('div', { class: 'b-cols' }, cols);
-    const page = paper(ctx, `book c${count} ${hasEx ? 'has-ex' : 'no-ex'}`,
-      h('header', { class: 'p-head' }, paperTitle(title, range),
-        h('div', null, h('p', null, `총 ${words.length}단어`), h('p', null, '이름', h('span', { class: 'rule' })))),
-      body, h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
-    host.append(page);
-    return { page, cols, limit: cols[0].clientHeight };
-  };
+  const newPage = () => bookPage(ctx, count, hasEx ? 'has-ex' : 'no-ex', words.length);
   // 단어 하나가 두 단으로 쪼개지지 않게, 높이를 재면서 단을 채운다.
   const pages = [newPage()];
   let col = 0;
@@ -215,8 +235,70 @@ function layoutBook(ctx) {
       now.cols[col].append(block);
     }
   }
-  pages.forEach((p, i) => { p.page.querySelector('footer span').textContent = `${i + 1} / ${pages.length}`; });
-  return pages.map((p) => p.page);
+  return { pages: numbered(pages), total: words.length };
+}
+
+/** 한 줄씩 단어장. 유의어·반의어도 번호와 뜻이 있는 한 줄이다. 기호도 빈칸도 두지 않는다. */
+function layoutList(ctx) {
+  const { id, o, words } = ctx;
+  const count = o.cols === 'auto' ? 2 : o.cols;
+  const perCol = Math.round(25 * 9 / o.size);
+  // 단이 좁으면 뜻을 단어 아래에 둔다.
+  const stack = count === 4 || count * o.size > 30;
+  const hideWord = o.hide === 'word', hideMeaning = o.hide === 'meaning';
+  let no = 0;
+  const row = (cls, w, word, content, meanings) => h('div', { class: `l-row ${cls}`, 'data-w': w.id }, h('span', { class: 'b-no' }, two(++no)),
+    hideWord ? h('span') : h('strong', { class: lengthClass(word) }, content), h('div', null, meanings));
+
+  const rows = words.flatMap((w) => {
+    const { senses, loose } = bySense(w);
+    const { marks = [] } = store.wordProgress(id, w.id);
+    const paint = painter(w, marks);
+    const whole = senses.map((s) => s.ko).join(' / ');
+    // 유의어는 짝이 되는 뜻을, 반의어는 단어장에 적힌 제 뜻을 쓴다.
+    const relatives = (g, key) => {
+      const text = relText(g[key]);
+      const draw = marked(text, marks, key + g.n);
+      const part = (from, to) => h('span', { 'data-f': key + g.n, 'data-text': text, 'data-at': from }, draw(from, to));
+      let at = 0;
+      return g[key].map((r) => {
+        const from = at, end = from + r.w.length, note = end + 2;
+        at = r.note ? note + r.note.length + 3 : end + 2;
+        return row(key, w, r.w, part(from, end),
+          !hideMeaning && h('p', null, r.note ? part(note, note + r.note.length) : key === 'syn' ? g.ko || whole : `${w.word}의 반의어`));
+      });
+    };
+    return [
+      row('head', w, w.word, paint('word', w.word), senses.map((s) => h('p', null, senses.length > 1 && h('i', null, s.n), !hideMeaning && [posMark(s.pos), paint(`ko${s.n}`, s.ko)]))),
+      ...(o.show.rel ? [...senses, { n: 0, ...loose }].flatMap((g) => [...relatives(g, 'syn'), ...relatives(g, 'ant')]) : []),
+    ];
+  });
+
+  const newPage = () => { const p = bookPage(ctx, count, stack ? 'list stack' : 'list', rows.length); p.page.style.setProperty('--rows', perCol); return p; };
+  const pages = [newPage()];
+  let col = 0, used = 0, last = null;
+  for (const el of rows) {
+    // 뜻이 길어 한 줄 높이를 넘으면 두 줄 자리, 세 줄 자리를 쓴다. 4px은 선에 닿지 않게 두는 여백이다.
+    const measure = () => {
+      const { cols, limit } = pages.at(-1);
+      cols[col].append(el);
+      const [, word, meaning] = [...el.children].map((x) => x.offsetHeight);
+      const units = Math.min(perCol, Math.ceil(((stack ? word + meaning : Math.max(word, meaning)) + 4) / (limit / perCol)));
+      el.style.gridRow = `span ${units}`;
+      return units;
+    };
+    let units = used < perCol ? measure() : 1;
+    if (used + units > perCol) {
+      // 남은 자리는 앞줄이 넓게 쓰게 해서 단 아래쪽 선을 맞춘다.
+      if (used < perCol) { el.remove(); last.el.style.gridRow = `span ${last.units + perCol - used}`; }
+      used = 0;
+      if (++col === count) { col = 0; pages.push(newPage()); }
+      units = measure();
+    }
+    used += units;
+    last = { el, units };
+  }
+  return { pages: numbered(pages), total: rows.length };
 }
 
 function layoutExam(ctx, exam) {

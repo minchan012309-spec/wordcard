@@ -77,6 +77,24 @@ mark { background: none; color: inherit; }
 :is(.c3, .c4) .entry strong { font-size: 1.2em; }
 :is(.c3, .c4) .b-ko { font-size: 1.05em; }
 
+/* 한 줄씩: 표제어도 유의어·반의어도 높이가 같은 한 줄이다 */
+.list .b-col { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); }
+.l-row { min-height: 0; display: grid; grid-template-columns: 8mm 36mm minmax(0, 1fr); align-items: center; border-bottom: .2mm solid var(--hair); }
+.l-row strong { font-weight: 600; font-size: 1.12em; line-height: 1.2; overflow-wrap: normal; padding-right: 2mm; }
+.l-row strong.xlong { font-size: 1em; }
+.l-row:is(.syn, .ant) strong { font-weight: 400; }
+.l-row p { display: flex; align-items: baseline; font-size: 1.04em; line-height: 1.24; color: #2a303b; }
+.l-row p > :is(i, .pos) { flex: none; }
+.l-row p i { width: 3.6mm; font-style: normal; font-size: .9em; color: #9298a3; }
+.c1 .l-row { grid-template-columns: 8mm 62mm minmax(0, 1fr); }
+.c3 .l-row { grid-template-columns: 7mm 23mm minmax(0, 1fr); }
+:is(.c3, .c4) .l-row strong { font-size: 1em; padding-right: 1mm; }
+:is(.c3, .c4) .l-row strong.xlong { font-size: .86em; }
+:is(.c3, .c4) .l-row p { font-size: .94em; }
+.stack .l-row { grid-template-columns: 7mm minmax(0, 1fr); align-content: center; align-items: baseline; }
+.stack .l-row > :nth-child(2) { min-height: 1.2em; }
+.stack .l-row > div { grid-column: 2; min-height: 1.2em; }
+
 /* 시험지: 줄의 밑줄이 곧 답 쓰는 자리다 */
 .exam { padding-top: 11mm; }
 .x-body { flex: 1; min-height: 0; padding-top: 2.8mm; }
