@@ -63,7 +63,7 @@ export function printView(id, kind) {
     const mine = ++job;
     save();
     // 글꼴이 준비된 다음에 재야 줄 수가 정확하다.
-    await Promise.all(['400', '600', '700'].map((w) => document.fonts.load(`${w} 12px "${options.font}"`, '가A')));
+    await Promise.all([...['400', '600', '700'].map((w) => `${w} 12px "${options.font}"`), '700 12px Paperlogy'].map((f) => document.fonts.load(f, '가A')));
     if (mine !== job) return;
     const host = h('div', { class: 'measure', 'aria-hidden': 'true' });
     document.body.append(host);
@@ -191,13 +191,6 @@ function layoutBook(ctx) {
         h('div', null, g.ko && meaning(g), rel(g, paint)),
         o.show.ex && g.ex.length > 0 && h('div', null, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))))), more));
   };
-  // Day가 바뀌는 자리에 제목을 넣는다. 제목만 단 끝에 남지 않게 첫 단어와 묶는다.
-  const days = new Set(words.map((w) => w.group).filter(Boolean)).size > 1;
-  const blocks = words.map((w, i) => {
-    if (!days || !w.group || words[i - 1]?.group === w.group) return entry(w, i);
-    return h('div', { class: 'b-first' }, h('h2', { class: 'b-day' }, w.group, h('small', null, `${words.filter((x) => x.group === w.group).length}단어`)), entry(w, i));
-  });
-
   const newPage = () => {
     const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
     const body = h('div', { class: 'b-cols' }, cols);
@@ -211,7 +204,7 @@ function layoutBook(ctx) {
   // 단어 하나가 두 단으로 쪼개지지 않게, 높이를 재면서 단을 채운다.
   const pages = [newPage()];
   let col = 0;
-  for (const block of blocks) {
+  for (const block of words.map(entry)) {
     let now = pages.at(-1);
     now.cols[col].append(block);
     if (now.cols[col].scrollHeight > now.limit && now.cols[col].children.length > 1) {

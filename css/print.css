@@ -10,7 +10,7 @@
 
 .paper { flex: none; width: 210mm; height: 297mm; padding: 11mm 11mm 8mm; background: #fff; color: #000; overflow: hidden; display: flex; flex-direction: column; outline: 1px solid #c6c6c8; font-family: var(--print-font), "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: var(--fs); line-height: 1.42; }
 .paper p { margin: 0; }
-.paper h1, .paper h2 { font-family: inherit; }
+.paper h2 { font-family: inherit; }
 .edit-title { cursor: text; }
 /* 칠하기: 형광펜, 글자색, 밑줄. 인쇄 화면에서만 쓴다. */
 mark { background: none; color: inherit; }
@@ -33,7 +33,7 @@ mark { background: none; color: inherit; }
 /* 종이 공통: 굵은 제목, 파란 범위, 가는 회색 선. 박스나 바탕색은 쓰지 않는다. */
 .paper { --pen: #2b5ce6; --hair: #e3e5e9; padding: 14mm 13mm 8mm; color: #17191e; }
 .p-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; padding-bottom: 4.4mm; border-bottom: .5mm solid #17191e; }
-.p-head h1 { font-size: 21pt; line-height: 1.2; letter-spacing: -.025em; }
+.p-head h1 { font-family: Paperlogy, var(--print-font), sans-serif; font-size: 21pt; line-height: 1.2; letter-spacing: -.025em; }
 .p-range { color: var(--pen); }
 .p-head > div { flex: none; display: grid; gap: 1.6mm; justify-items: end; font-size: 9.5pt; line-height: 1.3; color: #5b6472; }
 .p-head p { display: flex; justify-content: flex-end; gap: 1.4mm; width: 34mm; }
@@ -45,11 +45,7 @@ mark { background: none; color: inherit; }
 .c3 .b-cols { gap: 6mm; } .c4 .b-cols { gap: 5mm; }
 .b-col { flex: 1 1 0; min-width: 0; height: 100%; }
 .b-col.full { display: flex; flex-direction: column; }
-.b-col.full > .entry, .b-first, .b-first > .entry { flex: 1 0 auto; }
-.b-first { display: flex; flex-direction: column; }
-.b-col:not(.full) > .b-first { display: block; }
-.b-day { padding: 3.4mm 0 2mm; border-bottom: .2mm solid var(--hair); font-size: 10.5pt; line-height: 1.2; color: var(--pen); }
-.b-day small { margin-left: 2mm; font-size: 8.5pt; font-weight: 400; color: #9298a3; }
+.b-col.full > .entry { flex: 1 0 auto; }
 .entry { display: grid; grid-template-columns: 8mm 40mm minmax(0, 1fr); align-items: baseline; align-content: center; padding: 2.5mm 0; border-bottom: .2mm solid var(--hair); }
 .b-no { font-size: 8pt; color: #9298a3; font-variant-numeric: tabular-nums; }
 .entry strong { font-weight: 600; font-size: 1.36em; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; padding-right: 2mm; }
