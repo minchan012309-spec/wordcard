@@ -1,0 +1,10 @@
+node_modules/
+*.log
+.firebase/
+.DS_Store
+# 학원 단어장 원본은 공개 저장소에 올리지 않습니다
+*.xlsx
+*.xls
+*.csv
+*.tsv
+!assets/wordcard-template.xlsx

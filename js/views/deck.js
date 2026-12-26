@@ -1,0 +1,143 @@
+import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, segment, lengthClass, refresh } from '../ui.js';
+import * as store from '../store.js';
+import { emptyWord, parseSenses, parseRelated, parseExamples, parseLevel, formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
+import { groupsOf, scopeOf, setScope, scopedWords } from '../scope.js';
+import { manageDeck } from './manage.js';
+
+const STAGES = [['s1', '1 암기', '뜻 떠올리기'], ['s2', '2 리콜', '뜻 고르기'], ['s3', '3 스펠', '철자 쓰기']];
+// 가리기와 거르기는 단어를 고치고 돌아와도 유지한다.
+const view = { filter: 'all', cover: 'none', detail: 'full' };
+
+export function deckView(id) {
+  const d = store.deck(id);
+  if (!d) return missing();
+  const words = scopedWords(d);
+  const groups = groupsOf(d);
+  const list = h('ol', { class: 'words' });
+
+  function drawList() {
+    list.className = `words ${view.detail}`;
+    // 번호는 지금 보는 범위의 맨 위부터 1번이다. 걸러 봐도 번호는 그대로다.
+    const shown = words.map((w, i) => ({ ...w, index: i + 1 })).filter((w) => {
+      const p = store.wordProgress(id, w.id);
+      return view.filter === 'star' ? p.star : view.filter === 'wrong' ? p.wrong > 0 : true;
+    });
+    list.replaceChildren(...(shown.length ? shown.map(row)
+      : [h('li', { class: 'none' }, { star: '북마크한 단어가 없어요.', wrong: '틀린 단어가 없어요.', all: '단어가 없어요.' }[view.filter])]));
+  }
+
+  // 가려진 칸을 누르면 그 칸만 보인다.
+  const cover = (kind, content) => {
+    if (view.cover !== kind) return content;
+    const el = h('span', {
+      class: 'sheet', role: 'button', tabindex: '0', 'aria-label': '가려진 내용 보기',
+      onclick: () => { el.classList.toggle('open') ? el.removeAttribute('aria-label') : el.setAttribute('aria-label', '가려진 내용 보기'); },
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } },
+    }, content);
+    return el;
+  };
+
+  function row(w) {
+    const p = store.wordProgress(id, w.id);
+    return h('li', null,
+      h('span', { class: 'w-no' }, w.index),
+      h('div', { class: 'w-word' },
+        h('p', { class: `headword ${lengthClass(w.word)}` }, cover('word', w.word)),
+        p.wrong > 0 && h('p', { class: 'w-meta' }, `${p.wrong}번 틀림`)),
+      h('div', { class: 'w-main' }, senseList(w, { cover }),
+        (w.derived || w.origin) && view.cover === 'none' && h('details', { class: 'extra' }, h('summary', null, '파생어·어원'),
+          w.derived && h('p', { class: 'pre' }, w.derived), w.origin && h('p', { class: 'pre' }, w.origin))),
+      h('div', { class: 'tools' },
+        soundButton(w.word),
+        starButton(p.star, (on) => store.setStar(id, w.id, on)),
+        h('a', { class: 'icon-btn', href: `#/d/${id}/edit/${w.id}`, 'aria-label': `${w.word} 고치기` }, icon('edit'))));
+  }
+
+  const n = store.stageCounts(d, words);
+  const last = store.tests(id)[0];
+  drawList();
+
+  return h('div', null,
+    topbar(d.name, store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(d) }, '관리')),
+    h('main', { class: 'page deck' },
+      h('aside', { class: 'deck-side' },
+        groups.length > 1 && rangePicker(d, groups),
+        h('nav', { class: 'modes', 'aria-label': '학습 방법' },
+          h('a', { href: `#/d/${id}/cards` }, h('b', null, '플래시카드'), h('span', null, '넘기며 훑어보기')),
+          STAGES.map(([key, title, desc], i) => h('a', { href: `#/d/${id}/learn/${i + 1}`, class: n.total && n[key] === n.total ? 'complete' : '' },
+            h('b', null, title), h('span', null, desc),
+            h('em', null, `${n[key]}/${n.total}`),
+            h('i', null, h('u', { style: `width:${n.total ? (n[key] / n.total) * 100 : 0}%` })))),
+          h('a', { href: `#/d/${id}/test` }, h('b', null, '간단 테스트'), h('span', null, last ? `최근 ${last.right}/${last.total}` : '점수 확인하기'))),
+        h('div', { class: 'prints' },
+          h('a', { class: 'btn', href: `#/d/${id}/print/book` }, icon('print'), '단어장 인쇄'),
+          h('a', { class: 'btn', href: `#/d/${id}/print/exam` }, icon('print'), '시험지 만들기'))),
+      h('section', { class: 'deck-main' },
+        h('div', { class: 'filters' },
+          segment('보기', view.detail, [['full', '자세히'], ['brief', '단어와 뜻만']], (v) => { view.detail = v; drawList(); }),
+          segment('가리기', view.cover, [['none', '모두 보기'], ['meaning', '뜻 가리기'], ['word', '단어 가리기']], (v) => { view.cover = v; drawList(); }),
+          segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; drawList(); })),
+        list,
+        h('a', { class: 'btn add', href: `#/d/${id}/edit/new` }, icon('plus'), '단어 추가'))));
+}
+deckView.live = true;
+
+// Day가 몇 개 없으면 버튼으로, 많으면 목록으로 고른다.
+function rangePicker(d, groups) {
+  const pick = (g) => { setScope(d, g); refresh(); };
+  if (groups.length <= 3) return segment('범위', scopeOf(d), [['', '전체'], ...groups.map((g) => [g, g])], pick);
+  const count = (g) => d.words.filter((w) => w.group === g).length;
+  return h('select', { 'aria-label': '범위', onchange: (e) => pick(e.target.value) },
+    h('option', { value: '' }, `전체 (${d.words.length}단어)`),
+    groups.map((g) => h('option', { value: g, selected: g === scopeOf(d) }, `${g} (${count(g)}단어)`)));
+}
+
+export const missing = () => h('div', null, topbar('단어장', '/'),
+  h('main', { class: 'page' }, h('section', { class: 'empty' }, h('h2', null, '단어장을 찾을 수 없어요'),
+    h('p', null, '다른 기기에서 삭제했을 수 있어요.'), h('a', { class: 'btn', href: '#/' }, '목록으로'))));
+
+/** 엑셀 칸과 똑같은 형식으로 고친다. */
+export function editView(id, wordId) {
+  const d = store.deck(id);
+  const w = wordId === 'new' ? { ...emptyWord(), group: d ? scopeOf(d) : '' } : d?.words.find((x) => x.id === wordId);
+  if (!d || !w) return missing();
+  const inputs = {};
+  const field = (key, label, value, { rows, hint, ...attrs } = {}) => {
+    const el = inputs[key] = h(rows ? 'textarea' : 'input', { type: rows ? null : 'text', rows, autocapitalize: 'off', ...attrs });
+    el.value = value;
+    return h('label', { class: 'field' }, h('span', null, label), el, hint && h('small', { class: 'hint' }, hint));
+  };
+  const val = (key) => inputs[key].value.trim();
+  const form = h('form', {
+    class: 'edit', onsubmit: (e) => {
+      e.preventDefault();
+      const next = {
+        ...w, id: w.id || store.uid(), word: val('word'), group: val('group'), level: parseLevel(val('level')),
+        senses: parseSenses(val('senses')), syn: parseRelated(val('syn')).syn, ant: parseRelated(val('ant'), 'ant').ant,
+        ex: parseExamples(val('ex'), val('exKo')), derived: val('derived'), origin: val('origin'),
+      };
+      if (!next.word || !next.senses.length) { toast('단어와 뜻을 입력해 주세요.'); return; }
+      const now = store.deck(id)?.words;    // 고치는 동안 다른 기기에서 바뀐 단어장을 덮지 않게 다시 읽는다
+      if (!now) { toast('다른 기기에서 이 단어장이 삭제됐어요.'); go('/'); return; }
+      store.updateDeck(id, { words: now.some((x) => x.id === next.id) ? now.map((x) => (x.id === next.id ? next : x)) : [...now, next] });
+      go(`/d/${id}`);
+    },
+  },
+  h('div', { class: 'pair three' }, field('word', '단어', w.word, { required: true }), field('group', 'Day·단원', w.group), field('level', '중요도', formatLevel(w.level))),
+  field('senses', '품사 및 뜻', formatSenses(w), { rows: '3', required: true, hint: '뜻이 여러 개면 줄을 바꿔 1, 2, 3 번호를 붙이세요.' }),
+  h('div', { class: 'pair' },
+    field('syn', '유의어', formatRelated(w, 'syn'), { rows: '2', hint: '뜻마다 다르면 줄마다 [1], [2]를 붙이세요.' }),
+    field('ant', '반의어', formatRelated(w, 'ant'), { rows: '2' })),
+  field('ex', '예문', formatExamples(w), { rows: '4', hint: '한 줄에 한 문장씩 쓰세요.' }),
+  field('exKo', '예문 해석', formatExamplesKo(w), { rows: '4', hint: '예문과 줄 순서를 맞추세요.' }),
+  h('div', { class: 'pair' }, field('derived', '파생어·참고어', w.derived, { rows: '2' }), field('origin', '어원', w.origin, { rows: '2' })),
+  h('div', { class: 'row' }, h('button', { class: 'btn primary' }, '저장'),
+    w.id && h('button', {
+      class: 'btn ', type: 'button', onclick: async () => {
+        if (!await ask(`'${w.word}'을(를) 단어장에서 지울까요?`, '지우기', { danger: true })) return;
+        store.updateDeck(id, { words: store.deck(id).words.filter((x) => x.id !== w.id) });
+        go(`/d/${id}`);
+      },
+    }, '단어 지우기')));
+  return h('div', null, topbar(w.id ? '단어 고치기' : '단어 추가', `/d/${id}`), h('main', { class: 'page' }, form));
+}

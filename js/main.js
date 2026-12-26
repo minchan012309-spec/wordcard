@@ -1,0 +1,80 @@
+import { h, toast, setKeys } from './ui.js';
+import * as store from './store.js';
+import * as sync from './sync.js';
+import { home } from './views/home.js';
+import { importView, openDropped } from './views/import.js';
+import { deckView, editView, missing } from './views/deck.js';
+import { cardsView, learnView, testView } from './views/study.js';
+import { printView } from './views/print.js';
+import { settingsView } from './views/settings.js';
+
+const ROUTES = [
+  [/^\/?$/, home],
+  [/^\/f\/([\w-]+)$/, home],
+  [/^\/import(?:\/([\w-]+))?$/, importView],
+  [/^\/settings$/, settingsView],
+  [/^\/d\/([\w-]+)$/, deckView],
+  [/^\/d\/([\w-]+)\/edit\/([\w-]+)$/, editView],
+  [/^\/d\/([\w-]+)\/cards$/, cardsView],
+  [/^\/d\/([\w-]+)\/learn\/([123])(?:\/(\d+|w))?$/, learnView],
+  [/^\/d\/([\w-]+)\/test$/, testView],
+  [/^\/d\/([\w-]+)\/print\/(book|exam)$/, printView],
+];
+const app = document.getElementById('app');
+let current = null;
+let shownPath = null;
+
+function render() {
+  const path = location.hash.slice(1);
+  const [re, view] = ROUTES.find(([r]) => r.test(path)) || [null, missing];
+  setKeys(null);
+  globalThis.speechSynthesis?.cancel();
+  const same = path === shownPath;
+  const y = scrollY;
+  shownPath = path;
+  current = view;
+  app.replaceChildren(view(...(re ? re.exec(path).slice(1).filter((x) => x !== undefined) : [])));
+  scrollTo(0, same ? y : 0);
+}
+
+// 다른 기기에서 온 내용은 목록 화면에만 바로 반영한다. 공부하는 중에는 화면을 바꾸지 않는다.
+const renderIfLive = () => { if (current?.live && !document.querySelector('dialog[open]')) render(); };
+
+addEventListener('hashchange', render);
+store.onChange((type) => {
+  if (type === 'remote') renderIfLive();
+  if (type === 'error') toast('이 기기에 저장하지 못했어요. 저장 공간을 확인해 주세요.');
+});
+let label = '';
+sync.onStatus(() => {
+  const next = JSON.stringify([sync.state().status, sync.state().user?.uid]);
+  if (next !== label && (current === home || current === settingsView)) renderIfLive();
+  label = next;
+});
+
+// 엑셀 파일을 어느 화면에든 끌어다 놓으면 가져오기로 연결한다.
+const hasFile = (e) => e.dataTransfer?.types.includes('Files');
+let depth = 0;
+const hint = (on) => document.body.classList.toggle('dropping', on);
+addEventListener('dragenter', (e) => { if (hasFile(e)) { depth++; hint(true); } });
+addEventListener('dragleave', (e) => { if (hasFile(e) && --depth <= 0) { depth = 0; hint(false); } });
+addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(); });
+addEventListener('drop', (e) => {
+  if (!hasFile(e)) return;
+  e.preventDefault();
+  depth = 0;
+  hint(false);
+  if (e.dataTransfer.files.length > 1) toast('한 번에 하나씩 가져올 수 있어서 첫 번째 파일을 열었어요.');
+  if (e.dataTransfer.files[0]) openDropped(e.dataTransfer.files[0]);
+});
+
+try {
+  await sync.openLastStore();
+  render();
+  await sync.start();
+} catch (err) {
+  console.error(err);
+  app.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'empty' }, h('h2', null, '저장소를 열지 못했어요'),
+    h('p', null, '시크릿 모드이거나 저장 공간이 부족할 수 있어요. 일반 창에서 다시 열어 주세요.'))));
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((err) => console.error(err));

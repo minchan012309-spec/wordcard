@@ -1,0 +1,98 @@
+/* A4 미리보기와 인쇄. 종이는 어두운 화면에서도 항상 흰 바탕에 검은 글씨다. */
+@page { size: A4 portrait; margin: 0; }
+.print-main { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: var(--gutter); padding: 16px var(--gutter) 48px; align-items: start; }
+.controls { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow: auto; display: grid; gap: 16px; background: var(--fill); border-radius: 10px; padding: 18px; }
+.controls .segment button { padding: 4px 8px; }
+.range { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.sheets { --zoom: 1; display: flex; flex-wrap: wrap; gap: 20px; min-width: 0; }
+.sheets .paper { zoom: var(--zoom); }
+.measure { position: absolute; left: -9999px; top: 0; visibility: hidden; }
+
+.paper { flex: none; width: 210mm; height: 297mm; padding: 11mm 11mm 8mm; background: #fff; color: #000; overflow: hidden; display: flex; flex-direction: column; outline: 1px solid #c6c6c8; font-family: var(--print-font), "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: var(--fs); line-height: 1.42; }
+.paper p { margin: 0; }
+.paper h1, .paper h2 { font-family: inherit; }
+.rule { display: inline-block; border-bottom: .2mm solid #000; min-width: 24mm; height: 1.1em; vertical-align: -.15em; }
+.paper footer { height: 5mm; padding-top: 1.5mm; text-align: center; font-size: 7.5pt; color: #666; }
+
+/* 단어장 */
+.p-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6mm; border-bottom: .4mm solid #000; padding-bottom: 1.6mm; }
+.p-head h1 { font-size: 14pt; line-height: 1.25; }
+.p-head p { font-size: 9pt; }
+.b-cols { flex: 1; min-height: 0; display: flex; gap: 8mm; }
+.b-col { flex: 1 1 0; min-width: 0; height: 100%; }
+.entry { display: grid; gap: 0 4mm; padding: 2.1mm 0; border-bottom: .15mm solid #aaa; }
+.entry > header { display: flex; gap: 1mm; min-width: 0; }
+.b-no { flex: none; width: 6mm; font-size: .92em; color: #666; line-height: 1.95em; font-variant-numeric: tabular-nums; }
+.entry strong { display: block; font-size: 1.4em; line-height: 1.3; font-weight: 700; overflow-wrap: normal; }
+.b-sense > div { min-width: 0; }
+.b-ko { font-weight: 700; font-size: 1.12em; line-height: 1.6; }
+.b-ko i { display: inline-block; min-width: 3mm; font-style: normal; font-weight: 600; color: #666; }
+.paper .pos { display: inline-block; min-width: 1.75em; margin-right: 1.4mm; padding: 0 .3em; border: .2mm solid #555; border-radius: .4mm; color: #333; font: 600 .74em/1.4 var(--print-font), sans-serif; text-align: center; vertical-align: .14em; }
+.b-rel { display: flex; flex-wrap: wrap; gap: 0 4mm; font-weight: 600; }
+.b-rel i { font-style: normal; margin-right: 1mm; }
+.b-rel .syn { color: #0a62d0; }
+.b-rel .ant { color: #d0342c; }
+.b-ex b { font-weight: 700; background: #ffee99; }
+.b-ex small { display: block; font-size: .95em; color: #444; }
+.b-ex + .b-ex { margin-top: .9mm; }
+.b-more { white-space: pre-line; font-size: .9em; color: #444; margin-top: .8mm !important; }
+.entry .rule.long { min-width: 92%; }
+.entry .rule.short { min-width: 14mm; }
+/* 1단: 단어 | 뜻 | 예문 */
+.one .entry { grid-template-columns: 40mm minmax(0, 1fr); }
+.one .b-sense { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 0 5mm; }
+.one .b-sense + .b-sense { margin-top: 1.2mm; }
+.one .b-ex:first-child { padding-top: .35mm; }
+/* 2단 이상: 예문을 뜻 아래로 */
+.two .entry { grid-template-columns: 31mm minmax(0, 1fr); gap: 0 2mm; }
+.two .b-no { width: 5mm; }
+.two .entry strong { font-size: 1.3em; line-height: 1.4; }
+.two .entry strong.long { font-size: 1.12em; line-height: 1.62; }
+.two .entry strong.xlong { font-size: .95em; line-height: 1.9; }
+.narrow .b-cols { gap: 6mm; }
+:is(.two, .narrow) .b-sense + .b-sense { margin-top: 1mm; }
+
+/* 시험지: 흑백 표 */
+.x-head { display: flex; border: .35mm solid #000; margin-bottom: 3.5mm; }
+.x-head > div { display: flex; justify-content: space-between; align-items: center; width: 36mm; padding: 1.5mm 2.5mm; border-left: .15mm solid #000; font-size: 9pt; }
+.x-head > .x-title { flex: 1; width: auto; border-left: 0; justify-content: flex-start; align-items: baseline; gap: 4mm; min-width: 0; }
+.x-head h1 { font-size: 13pt; line-height: 1.4; }
+.x-body { flex: 1; min-height: 0; }
+.x-part { margin-bottom: 3.2mm; }
+.x-part h2 { font-size: 1.06em; font-weight: 400; margin-bottom: 1.1mm; }
+.x-part li > i { font-style: normal; font-size: .9em; flex: none; font-variant-numeric: tabular-nums; }
+.table { display: grid; border: .3mm solid #000; border-right: 0; border-bottom: 0; }
+.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.two.table { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.table li { display: grid; grid-template-columns: 6.5mm 25mm minmax(0, 1fr); min-height: 6.5mm; border-right: .3mm solid #000; border-bottom: .15mm solid #000; }
+.table li > * { display: flex; align-items: center; padding: 0 1.2mm; min-width: 0; }
+.table li > i { justify-content: center; padding: 0; }
+.table li > b { font-weight: 600; border-right: .15mm solid #000; line-height: 1.1; overflow-wrap: normal; }
+.table li > b.xlong { font-size: .88em; }
+.table .letters { flex: 1; display: flex; gap: 1.5mm; }
+.table .letters span { flex: 1; border-bottom: .15mm dotted #000; line-height: 1.35; }
+.table li > div { gap: 3mm; }
+.bank { display: grid; grid-template-columns: 14mm 1fr; border: .3mm solid #000; margin-bottom: 1.2mm; }
+.bank > span { display: grid; place-items: center; border-right: .15mm solid #000; }
+.bank p { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: .4mm 5mm; padding: 1.2mm 2.5mm; }
+.cloze { columns: 2; column-gap: 7mm; }
+.cloze li { display: flex; gap: 1.6mm; padding: .7mm 0; break-inside: avoid; }
+.cloze li > i { width: 4.5mm; text-align: right; line-height: 1.75em; }
+.cloze li p { line-height: 1.6; }
+.key { columns: 3; column-gap: 6mm; }
+.key li { display: flex; gap: 1.5mm; padding: .35mm 0; break-inside: avoid; }
+.key li > i { width: 4.5mm; text-align: right; }
+.key b { font-weight: 600; }
+
+@media (max-width: 860px) {
+  .print-main { grid-template-columns: minmax(0, 1fr); padding: 12px 16px 48px; }
+  .controls { position: static; max-height: none; }
+}
+@media print {
+  html, body { background: #fff; margin: 0; }
+  .topbar, .controls, #toast, #drop-hint { display: none !important; }
+  .print-main, .sheets { display: block; padding: 0; margin: 0; }
+  .sheets .paper { zoom: 1; outline: 0; break-after: page; break-inside: avoid; }
+  .sheets .paper:last-child { break-after: auto; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
