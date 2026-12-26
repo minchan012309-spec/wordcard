@@ -156,9 +156,10 @@ const paper = ({ font, o }, cls, ...content) => h('section', { class: `paper ${c
  * 칠한 표시를 입혀 한 칸을 그리는 함수를 만든다.
  * head를 주면 예문 속 표제어를 head(내용)으로 감싼다.
  */
+const marked = (text, marks, field) => (from, to) => pieces(text, marks, field, from, to)
+  .map((p) => (p.styles.length ? h('mark', { class: p.styles.map((c) => `m-${c}`).join(' ') }, p.text) : p.text));
 const painter = (w, marks = []) => (field, text, head) => {
-  const draw = (from, to) => pieces(text, marks, field, from, to)
-    .map((p) => (p.styles.length ? h('mark', { class: p.styles.map((c) => `m-${c}`).join(' ') }, p.text) : p.text));
+  const draw = marked(text, marks, field);
   const m = head && headwordPattern(w.word)?.exec(text);
   const end = m && m.index + m[0].length;
   return h('span', { 'data-f': field }, m ? [draw(0, m.index), head(draw(m.index, end)), draw(end, text.length)] : draw(0, text.length));
@@ -172,31 +173,48 @@ function layoutBook(ctx) {
   const count = o.cols === 'auto' ? (hasEx ? 1 : 2) : o.cols;
   const line = (cls = '') => h('span', { class: `rule ${cls}` });
   const hideWord = o.hide === 'word', hideMeaning = o.hide === 'meaning';
-  const rel = (g, paint) => (g.syn.length || g.ant.length) && o.show.rel ? h('p', { class: 'b-rel' },
-    [['syn', '='], ['ant', '↔']].map(([key, sign]) => g[key].length > 0 && h('span', { class: key }, h('i', null, sign),
-      // 뜻을 가릴 때는 우리말 풀이도 뺀다.
-      hideMeaning ? g[key].map((r) => r.w).join(', ') : paint(key + g.n, relText(g[key]))))) : null;
+  // 유의어·반의어도 외워야 할 단어다. 표제어와 같은 칸에 같은 크기로 한 줄에 하나씩 놓는다.
+  const rel = (g, marks) => o.show.rel && ['syn', 'ant'].map((key) => {
+    const list = g[key];
+    if (!list.length) return null;
+    const field = key + g.n;
+    const draw = marked(relText(list), marks, field);
+    let at = 0;
+    const items = list.map((r, i) => {
+      const from = at, end = from + r.w.length, to = end + (r.note ? r.note.length + 3 : 0);
+      at = to + 2;
+      const cls = `r ${lengthClass(r.w)}`;
+      if (hideWord) return h('span', { class: cls }, line());
+      if (hideMeaning) return h('span', { class: cls }, r.w);
+      // 쉼표는 화면에 안 보이지만, 칠한 위치를 세는 기준이라 남겨 둔다.
+      return h('span', { class: cls }, draw(from, end), r.note && h('small', null, draw(end, to)), i < list.length - 1 && h('span', { hidden: true }, ', '));
+    });
+    return h('div', { class: `b-rel ${key}`, 'data-f': hideWord || hideMeaning ? null : field }, items);
+  });
   const en = (e, w, paint) => h('span', null, hideWord ? markHeadword(e.en, w.word, () => line('short')) : paint(`en${w.ex.indexOf(e)}`, e.en, (t) => h('b', null, t)));
   const ko = (e, w, paint) => o.show.exKo && e.ko && !hideMeaning && h('small', null, paint(`ex${w.ex.indexOf(e)}`, e.ko));
 
   const entry = (w, i) => {
     const { senses, loose } = bySense(w);
-    const paint = painter(w, store.wordProgress(id, w.id).marks);
+    const { marks = [] } = store.wordProgress(id, w.id);
+    const paint = painter(w, marks);
     const meaning = (s) => h('p', { class: 'b-ko' }, senses.length > 1 && h('i', null, s.n), hideMeaning ? line('long') : [posMark(s.pos), paint(`ko${s.n}`, s.ko)]);
     const groups = [...senses, ...(loose.syn.length || loose.ant.length || loose.ex.length ? [{ n: 0, ...loose }] : [])];
     const more = !hideMeaning && [['derived', w.derived], ['origin', w.origin]].map(([k, text]) => o.show[k] && text && h('p', { class: 'b-more' }, paint(k, text)));
     return h('article', { class: 'entry', 'data-w': w.id }, h('span', { class: 'b-no' }, two(i + 1)),
-      hideWord ? line() : h('strong', { class: lengthClass(w.word) }, paint('word', w.word)),
-      h('div', { class: 'b-body' }, groups.map((g) => h('div', { class: 'b-sense' },
-        h('div', null, g.ko && meaning(g), rel(g, paint)),
-        o.show.ex && g.ex.length > 0 && h('div', null, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))))), more));
+      h('div', null, groups.map((g, k) => h('div', { class: 'b-sense' },
+        h('div', { class: 'b-words' }, k === 0 && (hideWord ? line() : h('strong', { class: lengthClass(w.word) }, paint('word', w.word))), rel(g, marks)),
+        h('div', { class: 'b-body' }, g.ko && meaning(g),
+          o.show.ex && g.ex.length > 0 && h('div', { class: 'b-exs' }, g.ex.map((e) => h('p', { class: 'b-ex' }, en(e, w, paint), ko(e, w, paint)))),
+          k === groups.length - 1 && more)))));
   };
+  const related = o.show.rel ? words.reduce((n, w) => n + w.syn.length + w.ant.length, 0) : 0;
   const newPage = () => {
     const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
     const body = h('div', { class: 'b-cols' }, cols);
     const page = paper(ctx, `book c${count} ${hasEx ? 'has-ex' : 'no-ex'}`,
       h('header', { class: 'p-head' }, paperTitle(title, range),
-        h('div', null, h('p', null, `총 ${words.length}단어`), h('p', null, '이름', h('span', { class: 'rule' })))),
+        h('div', null, h('p', null, `총 ${words.length}단어${related ? `, 유반의어 ${related}개` : ''}`), h('p', null, '이름', h('span', { class: 'rule' })))),
       body, h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
     host.append(page);
     return { page, cols, limit: cols[0].clientHeight };

@@ -37,6 +37,7 @@ mark { background: none; color: inherit; }
 .p-range { color: var(--pen); }
 .p-head > div { flex: none; display: grid; gap: 1.6mm; justify-items: end; font-size: 9.5pt; line-height: 1.3; color: #5b6472; }
 .p-head p { display: flex; justify-content: flex-end; gap: 1.4mm; width: 34mm; }
+.p-head p:not(:has(.rule)) { width: auto; white-space: nowrap; }
 .p-head .rule { flex: 1; }
 .paper footer { display: flex; justify-content: space-between; height: 7mm; padding-top: 3.4mm; font-size: 8pt; line-height: 1; color: #9298a3; }
 
@@ -46,35 +47,43 @@ mark { background: none; color: inherit; }
 .b-col { flex: 1 1 0; min-width: 0; height: 100%; }
 .b-col.full { display: flex; flex-direction: column; }
 .b-col.full > .entry { flex: 1 0 auto; }
-.entry { display: grid; grid-template-columns: 8mm 40mm minmax(0, 1fr); align-items: baseline; align-content: center; padding: 2.5mm 0; border-bottom: .2mm solid var(--hair); }
+.entry { --word: 1.36em; --no: 8mm; --words: 42mm; display: grid; grid-template-columns: var(--no) minmax(0, 1fr); align-items: baseline; align-content: center; padding: 2.5mm 0; border-bottom: .2mm solid var(--hair); }
 .b-no { font-size: 8pt; color: #9298a3; font-variant-numeric: tabular-nums; }
-.entry strong { font-weight: 600; font-size: 1.36em; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: normal; padding-right: 2mm; }
-.entry strong.xlong { font-size: 1.2em; }
-.entry > .rule, .entry .rule.long { border: 0; }
+.b-sense { display: grid; grid-template-columns: var(--words) minmax(0, 1fr); align-items: baseline; }
+.b-sense + .b-sense { margin-top: 2mm; }
+.b-words { padding-right: 2mm; }
+/* 표제어와 유의어·반의어는 크기와 굵기가 같다. 기호는 번호 자리에 놓는다. */
+:is(.entry strong, .r) { display: block; font-weight: 600; font-size: var(--word); line-height: 1.32; letter-spacing: -.01em; overflow-wrap: normal; }
+:is(.entry strong, .r).xlong { font-size: calc(var(--word) * .88); }
+.r { position: relative; }
+.r::before { position: absolute; left: calc(var(--no) * -1); font-weight: 700; }
+.syn { color: var(--pen); } .syn .r::before { content: "="; }
+.ant { color: #d6372e; } .ant .r::before { content: "↔"; }
+.r small { font-size: .74em; font-weight: 400; color: #5b6472; }
+.b-words .rule { width: 32mm; border-color: #aab0bb; }
+.entry .rule.long { border: 0; }
 .b-ko { display: flex; align-items: baseline; font-size: 1.18em; line-height: 1.45; font-weight: 600; color: #2a303b; }
 .b-ko > :is(i, .pos) { flex: none; }
 .b-ko i { width: 3.6mm; font-style: normal; font-weight: 400; font-size: .9em; color: #9298a3; }
 .paper .pos { min-width: 1.75em; margin-right: 1.6mm; padding: 0 .3em; border: .2mm solid #a4aab5; border-radius: .5mm; color: #5b6472; font: 600 .68em/1.45 var(--print-font), sans-serif; text-align: center; transform: translateY(-.12em); }
-.b-sense > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5mm; }
-.b-rel { display: flex; flex-wrap: wrap; gap: 0 4mm; font-weight: 600; line-height: 1.5; }
-.b-rel i { font-style: normal; font-weight: 400; margin-right: .9mm; }
-.b-rel .syn { color: var(--pen); }
-.b-rel .ant { color: #d6372e; }
+.b-exs { margin-top: .8mm; }
 .b-ex { line-height: 1.45; color: #2a303b; }
 .b-ex b { font-weight: 600; background: #fff0a3; }
 .b-ex small { display: block; font-size: .93em; color: #7b8290; }
 .b-ex + .b-ex { margin-top: .8mm; }
-.b-sense > div + div { margin-top: .8mm; }
-.b-sense + .b-sense { margin-top: 2mm; }
 .b-more { white-space: pre-line; font-size: .93em; color: #5b6472; margin-top: 1mm !important; }
 .no-ex .entry { min-height: 9.6mm; }
-.c2 .entry { grid-template-columns: 8mm 35mm minmax(0, 1fr); }
-.c2 .entry strong { font-size: 1.22em; } .c2 .entry strong.xlong { font-size: 1.05em; }
+.c2 .entry { --word: 1.22em; --words: 36mm; }
 .c2 .b-ko { font-size: 1.12em; font-weight: 400; }
-/* 한 단이 좁으면 표제어 아래에 뜻과 예문을 놓는다 */
-:is(.c2.has-ex, .c3, .c4) .entry { grid-template-columns: 7mm minmax(0, 1fr); padding: 2.1mm 0; }
-:is(.c2.has-ex, .c3, .c4) .b-body { grid-column: 2; }
-:is(.c3, .c4) .entry strong { font-size: 1.2em; }
+/* 한 단이 좁으면 표제어, 뜻, 유의어·반의어, 예문을 위아래로 놓는다 */
+:is(.c2.has-ex, .c3, .c4) .entry { --no: 7mm; padding: 2.1mm 0; }
+:is(.c2.has-ex, .c3, .c4) .b-sense { display: flex; flex-direction: column; align-items: stretch; }
+:is(.c2.has-ex, .c3, .c4) :is(.b-words, .b-body) { display: contents; }
+:is(.c2.has-ex, .c3, .c4) .b-ko { order: 1; }
+:is(.c2.has-ex, .c3, .c4) .b-rel { order: 2; }
+:is(.c2.has-ex, .c3, .c4) .b-exs { order: 3; }
+:is(.c2.has-ex, .c3, .c4) .b-more { order: 4; }
+:is(.c3, .c4) .entry { --word: 1.2em; }
 :is(.c3, .c4) .b-ko { font-size: 1.05em; }
 
 /* 시험지: 줄의 밑줄이 곧 답 쓰는 자리다 */
