@@ -47,7 +47,7 @@ await cp(`${ort}ort-wasm-simd-threaded.wasm`, `${out}ort-wasm-simd-threaded.wasm
 for (const f of ['us_gold.json', 'us_silver.json']) await writeFile(out + f, JSON.stringify(JSON.parse(await readFile(`node_modules/misaki-js/data/${f}`))));
 for (const f of ['bart-us.json', 'bart-us.bin']) await cp(`node_modules/misaki-js/data/${f}`, out + f);
 // 목소리 파일은 글자 수마다 한 줄(256칸)씩이다. 단어와 짧은 문장만 읽으므로 앞의 128줄만 쓴다.
-for (const v of ['af_heart', 'am_michael', 'af_sarah', 'am_fenrir']) await writeFile(`${out}${v}.bin`, (await readFile(`node_modules/kokoro-js/voices/${v}.bin`)).subarray(0, 128 * 256 * 4));
+for (const v of ['af_sarah', 'am_fenrir']) await writeFile(`${out}${v}.bin`, (await readFile(`node_modules/kokoro-js/voices/${v}.bin`)).subarray(0, 128 * 256 * 4));
 await writeFile(`${out}NOTICE.txt`, `AI 목소리에 쓰는 것들
 - Kokoro-82M (hexgrad), Apache-2.0: 모델과 목소리 파일. https://huggingface.co/hexgrad/Kokoro-82M
 - misaki (hexgrad), misaki-js (Crealika), Apache-2.0: 영어 발음 사전과 규칙. https://github.com/CrealikaCom/misaki-js

@@ -7,9 +7,9 @@ const READY = 'wordcard:ai-voice';
 const TRIES = 'wordcard:ai-voice-tries';
 const base = new URL('../', import.meta.url);
 
-export const VOICES = [['ai:af_heart', 'AI 여자 목소리'], ['ai:am_michael', 'AI 남자 목소리']];
-/** 목소리를 바꾸면 { 예전: 새것 }으로 적는다. 예전 것을 골라 둔 기기를 새 목소리로 이어 준다. */
-export const RENAMED = {};
+export const VOICES = [['ai:af_sarah', 'AI 여자 목소리'], ['ai:am_fenrir', 'AI 남자 목소리']];
+/** 예전에 쓰던 목소리를 골라 둔 기기는 새 목소리로 이어 준다. */
+export const RENAMED = { 'ai:af_heart': 'ai:af_sarah', 'ai:am_michael': 'ai:am_fenrir' };
 export const isAi = (voice) => VOICES.some(([v]) => v === voice);
 export const supported = ['Worker', 'caches', 'DecompressionStream', 'AudioContext', 'WebAssembly'].every((k) => k in window) && !!window.crypto?.subtle;
 export const installed = () => supported && localStorage.getItem(READY) === '1';
@@ -17,7 +17,7 @@ export const installed = () => supported && localStorage.getItem(READY) === '1';
 export const gaveUp = () => Number(localStorage.getItem(TRIES)) >= 3;
 export const usable = () => installed() && !gaveUp();
 /** 미리 만들어 둔 소리가 있는 목소리. 아무것도 받지 않아도 고를 수 있다. */
-const PACKS = ['ai:af_heart'];
+const PACKS = ['ai:af_sarah', 'ai:am_fenrir'];
 export const ready = (voice) => isAi(voice) && (usable() || (canPlay && 'caches' in window && PACKS.includes(voice)));
 
 const pc = matchMedia('(hover: hover)').matches && navigator.hardwareConcurrency >= 8 && (navigator.deviceMemory ?? 8) >= 8;
