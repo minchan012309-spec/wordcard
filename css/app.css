@@ -401,13 +401,14 @@ td small { display: block; color: var(--soft); font-size: .86rem; }
 .choice.wrong span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .nope { text-align: center; color: var(--red); font-weight: 700; font-size: 1.15rem; }
 /* 뜻 카드 */
-.study .senses { display: flex; flex-wrap: wrap; gap: 12px; }
-.study .sense { position: relative; flex: 1 1 100%; align-content: start; gap: 12px; padding: 22px; border-radius: 20px; background: var(--fill); }
+/* 뜻끼리는 선으로만 나눈다. 칸마다 왼쪽과 위에 선을 긋고, 바깥쪽 선은 잘라 낸다. */
+.study .senses { display: flex; flex-wrap: wrap; gap: 0; overflow: hidden; }
+.study .sense { position: relative; flex: 1 1 100%; align-content: start; gap: 12px; padding: 20px 4px; box-shadow: -1px -1px 0 var(--line); }
 /* 뜻이 하나면 단어 바로 아래에 뜻, 그 아래에 예문을 가운데로 맞춘다. 여러 개면 번호를 왼쪽에 두고 내용을 한 줄로 맞춘다. */
 .study [data-n="1"] .sense { text-align: center; }
 .study [data-n="1"] .related { justify-content: center; }
-.study .senses:not([data-n="1"]) .sense { padding-left: 54px; }
-.study .sense .sense-no { position: absolute; left: 24px; color: var(--blue); }
+.study .senses:not([data-n="1"]) .sense { padding-left: 34px; }
+.study .sense .sense-no { position: absolute; left: 4px; color: var(--blue); }
 .study .sense .example small { margin-top: 3px; font-size: calc(1rem * var(--z-ex)); line-height: 1.5; }
 .study .sense .meaning { font-size: calc(1.45rem * var(--z-mean)); line-height: 1.4; letter-spacing: -.02em; }
 .study .related { font-size: calc(1.06rem * var(--z-ex)); }
@@ -525,9 +526,8 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .choice { min-height: min(15vh, 150px); padding: 20px 32px; gap: 22px; border-radius: 26px; font-size: calc(1.6rem * var(--z-mean)); }
   .choice kbd { width: 40px; height: 40px; border-radius: 13px; font-size: 1.15rem; }
   .choice .icon { width: 36px; height: 36px; }
-  .study .senses { gap: 16px; }
-  .study .sense { flex-basis: max(300px, calc(33.3% - 16px)); padding: 32px 36px; gap: 18px; border-radius: 28px; }
-  .study [data-n="4"] .sense { flex-basis: calc(50% - 8px); }
+  .study .sense { flex-basis: max(300px, 33%); padding: 26px 36px; gap: 18px; }
+  .study [data-n="4"] .sense { flex-basis: 50%; }
   .study .senses:not([data-n="1"]) .sense { padding-left: 82px; }
   .study .sense .sense-no { left: 38px; }
   .study .sense .meaning { font-size: calc(2.1rem * var(--z-mean)); }
