@@ -30,7 +30,20 @@ export const checkSpelling = (word, input) => acceptedAnswers(word).has(norm(inp
 
 // 띄어쓰기와 부호를 빼고, 끝에 붙는 말(하다, 한, 적인 …)도 떼어 '적극적인'과 '적극적'을 같게 본다.
 const koNorm = (s) => s.toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
-const koStem = (s) => { const t = koNorm(s); const cut = t.replace(/(하는|되는|시키다|하다|되다|이다|적인|한|된|인|의|적|다)$/, ''); return cut.length >= 2 ? cut : t; };
+const koBare = (s) => koNorm(s).replace(/다$/, '');
+const koStem = (s) => { const t = koNorm(s); const cut = t.replace(/(하는것|하는|되는|시키다|하다|하기|하게|되다|되기|이다|적으로|적인|한|함|된|됨|인|의|적|다)$/, ''); return cut.length >= 2 ? cut : t; };
+
+/** 낱자 하나쯤 잘못 친 것은 봐준다. 짧은 말은 한 낱자로 뜻이 바뀌므로 세 글자부터 봐준다. */
+function mistyped(a, b) {
+  if (Math.min(a.length, b.length) < 3 || !/^[가-힣]+$/.test(a + b)) return false;
+  const [x, y] = [a.normalize('NFD'), b.normalize('NFD')];
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  let j = 0;
+  while (j < Math.min(x.length, y.length) - i && x[x.length - 1 - j] === y[y.length - 1 - j]) j++;
+  return Math.max(x.length, y.length) - i - j <= 1;
+}
 
 /** '약속[계약]하다' → 약속하다, 계약하다. '(진행) 절차' → 절차, 진행 절차 */
 function koForms(part) {
@@ -41,10 +54,72 @@ function koForms(part) {
   });
 }
 
-/** 우리말 뜻 채점. 여러 뜻 가운데 하나만 맞게 써도 맞다. */
-export function checkMeaning(w, input) {
-  const answers = new Set(w.senses.flatMap((s) => splitTop(s.ko)).flatMap(koForms).map(koStem).filter(Boolean));
-  return input.split(/[,;/]/).some((x) => answers.has(koStem(x)));
+/** 뜻을 하나씩 쪼갠 것. 같은 말이 두 번 나오면 한 번만 넣는다. */
+export function meaningParts(w) {
+  const seen = new Set();
+  return w.senses.flatMap((s) => splitTop(s.ko).map((text) => ({ n: s.n, text })))
+    .filter(({ text }) => { const k = koNorm(text); return k && !seen.has(k) && seen.add(k); });
+}
+
+/**
+ * 우리말 뜻 채점.
+ * @param need 'one' 하나만 써도 정답, 'each' 번호마다 하나씩, 'all' 쪼갠 뜻을 모두
+ * @returns {{ok:boolean, hit:string[], wrong:string[], left:string[]}} left는 더 써야 하는 뜻
+ */
+export function gradeMeaning(w, input, need = 'one') {
+  const units = w.senses.flatMap((s) => splitTop(s.ko).map((text) => ({ n: s.n, text, forms: koForms(text) })));
+  const found = new Set();
+  const match = (text) => {
+    const mine = koForms(text).filter(koStem);
+    return units.filter((u) => u.forms.some((a) => mine.some((b) => koStem(a) === koStem(b) || mistyped(koBare(a), koBare(b)))));
+  };
+  // 쉼표 없이 띄어 쓴 답은 낱말 사이를 끊어 모두 맞을 때만 여러 답으로 본다. '필요 없는'의 '필요'만 맞는 일은 없어야 한다.
+  const cut = (words) => {
+    if (!words.length) return [];
+    for (let i = words.length; i > 0; i--) {
+      const now = match(words.slice(0, i).join(' '));
+      const rest = now.length && cut(words.slice(i));
+      if (rest) return [...now, ...rest];
+    }
+    return null;
+  };
+  const hit = [];
+  const wrong = [];
+  for (const text of splitTop(input)) {
+    const words = text.split(/\s+/);
+    const got = words.length > 8 ? match(text) : cut(words) || [];
+    (got.length ? hit : wrong).push(text);
+    got.forEach((u) => found.add(u));
+  }
+  const missing = units.filter((u) => !found.has(u));
+  const left = need === 'all' ? missing.map((u) => u.text)
+    : need === 'each' ? w.senses.filter((s) => !units.some((u) => u.n === s.n && found.has(u))).map((s) => splitTop(s.ko).join(', ')).filter(Boolean)
+      : found.size ? [] : missing.map((u) => u.text);
+  return { ok: found.size > 0 && !left.length, hit, wrong, left };
+}
+export const checkMeaning = (w, input) => gradeMeaning(w, input).ok;
+
+/** 뜻을 쪼갠 보기. 맞는 뜻을 모두 넣고, 헷갈릴 다른 단어의 뜻을 섞어 짝수 개로 맞춘다. */
+export function makeParts(target, pool, random = Math.random) {
+  const right = meaningParts(target);
+  const size = Math.max(6, Math.ceil((right.length + 3) / 2) * 2);
+  const lower = (s) => s.toLowerCase();
+  const related = new Set([target.word, ...target.syn.map((s) => s.w)].map(lower));
+  const pos = new Set(target.senses.map((s) => s.pos));
+  const used = new Set(right.flatMap((r) => koForms(r.text)).map(koStem));
+  const others = shuffle(pool, random)
+    .filter((w) => w.id !== target.id && !related.has(lower(w.word)) && !w.syn.some((s) => lower(s.w) === lower(target.word)))
+    .flatMap((w) => w.senses.flatMap((s) => shuffle(splitTop(s.ko), random).slice(0, 1).map((text) => ({ text, same: pos.has(s.pos) }))));
+  others.sort((a, b) => b.same - a.same);
+  const wrong = [];
+  for (const { text } of others) {
+    if (right.length + wrong.length >= size) break;
+    const stems = koForms(text).map(koStem);
+    if (stems.some((x) => !x || used.has(x))) continue;
+    stems.forEach((x) => used.add(x));
+    wrong.push({ text, right: false });
+  }
+  return shuffle([...right.map(({ text }) => ({ text, right: true })), ...wrong], random);
 }
 
 /**
@@ -90,8 +165,8 @@ export class LoopQueue {
   get current() { return this.queue[0]; }
   get done() { return this.total - this.queue.length; }
   pass() { this.queue.shift(); }
-  fail() {
+  fail(gap = this.gap) {
     const item = this.queue.shift();
-    this.queue.splice(Math.min(this.gap, this.queue.length), 0, item);
+    this.queue.splice(Math.min(gap, this.queue.length), 0, item);
   }
 }

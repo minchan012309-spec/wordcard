@@ -1,4 +1,5 @@
 import { h, toast, setKeys, setCorner } from './ui.js';
+import { enter, quietly } from './motion.js';
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { home } from './views/home.js';
@@ -25,19 +26,24 @@ let shownPath = null;
 let gated = false;   // 로그인 화면을 보여 주는 중인지
 setCorner(accountButton);
 
+// 주소가 길수록 깊은 화면이다. 폴더와 단어장은 목록 바로 아래로 본다.
+const level = (path) => path.split('/').filter(Boolean).length;
+
 function render() {
   const path = location.hash.slice(1);
   const [re, view] = ROUTES.find(([r]) => r.test(path)) || [null, missing];
   setKeys(null);
   globalThis.speechSynthesis?.cancel();
   const same = path === shownPath;
+  const from = same && !gated ? 0 : shownPath !== null && level(path) < level(shownPath) ? -1 : 1;
   const y = scrollY;
   shownPath = path;
   gated = loginNeeded();
   current = gated ? loginView : view;
-  if (gated) { app.replaceChildren(loginView()); return; }
+  if (gated) { app.replaceChildren(loginView()); enter(app, from || 1); return; }
   app.replaceChildren(view(...(re ? re.exec(path).slice(1).filter((x) => x !== undefined) : [])));
   scrollTo(0, same ? y : 0);
+  enter(app, from);
 }
 
 // 다른 기기에서 온 내용은 목록 화면에만 바로 반영한다.
@@ -47,7 +53,7 @@ let stale = false;
 const renderIfLive = () => {
   if (!current?.live) return;
   stale = !!busy();
-  if (!stale) render();
+  if (!stale) quietly(render);
 };
 // 창이 떠 있는 동안 미뤄 둔 내용은 닫을 때 반영한다.
 document.addEventListener('close', () => { if (stale) renderIfLive(); }, true);

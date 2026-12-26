@@ -1,13 +1,15 @@
-import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, eyeToggle, lengthClass, refresh } from '../ui.js';
+import { h, icon, topbar, go, ask, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, setPref, eyeToggle, posMark, unbroken, lengthClass, refresh, popover, sizeRows, voiceSelect } from '../ui.js';
+import { rise, flip } from '../motion.js';
 import * as store from '../store.js';
 import { emptyWord, parseSenses, parseRelated, parseExamples, parseLevel, formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
-import { groupsOf, scopeOf, setScope, scopedWords } from '../scope.js';
+import { groupsOf, scopeOf, setScope, scopedWords, sections, sectionSize, setSectionSize } from '../scope.js';
 import { moveMarks } from '../marks.js';
 import { manageDeck } from './manage.js';
 
 const STAGES = [['s1', '1 암기', '뜻 떠올리기'], ['s2', '2 리콜', '뜻 고르기'], ['s3', '3 스펠', '철자 쓰기']];
 // 가리기와 거르기는 단어를 고치고 돌아와도 유지한다.
 const view = { filter: 'all', cover: 'none', detail: 'full' };
+const opened = new Map();   // 단어장별로 펼쳐 둔 구간
 
 export function deckView(id) {
   const d = store.deck(id);
@@ -54,12 +56,76 @@ export function deckView(id) {
         h('a', { class: 'icon-btn', href: `#/d/${id}/edit/${w.id}`, 'aria-label': `${w.word} 고치기` }, icon('edit'))));
   }
 
+  // ── 구간별 카드 ── 구간마다 단어 카드를 펼쳐 보고, 그 구간을 바로 학습한다.
+  const parts = h('div', { class: 'parts' });
+  function drawParts() {
+    const key = `${id} ${scopeOf(d)} ${sectionSize()}`;
+    if (!opened.has(key)) opened.set(key, new Set([0]));
+    // 학습 화면과 같은 기준으로 나눠야 구간 번호가 맞는다.
+    const list = sections(words.filter((w) => w.senses.length), sectionSize());
+    parts.replaceChildren(...list.map((s, i) => part(s, i, opened.get(key))));
+  }
+  function part({ from, to, words: some }, i, open) {
+    const stars = () => some.map((w) => store.wordProgress(id, w.id).star);
+    const cards = h('ol', { class: 'grid-cards' }, some.map(card));
+    const starAll = starButton(stars().every(Boolean), (on) => {
+      some.forEach((w) => store.setStar(id, w.id, on));
+      cards.replaceChildren(...some.map(card));
+    });
+    starAll.setAttribute('aria-label', `${i + 1}구간 모두 북마크`);
+    const fold = h('button', {
+      class: 'part-name', type: 'button', 'aria-expanded': String(open.has(i)),
+      onclick: () => {
+        const on = !open.has(i);
+        on ? open.add(i) : open.delete(i);
+        fold.setAttribute('aria-expanded', String(on));
+        el.classList.toggle('open', on);
+        if (on) rise(cards.children, { delay: 60 });
+      },
+    }, h('b', null, `${i + 1}구간`), h('span', null, `${from}~${to}번`), icon('down'));
+    const el = h('section', { class: `part ${open.has(i) ? 'open' : ''}` },
+      h('header', null, starAll, fold,
+        h('nav', { 'aria-label': `${i + 1}구간 학습` }, ['암기', '리콜', '스펠'].map((name, k) => {
+          const done = some.every((w) => store.wordProgress(id, w.id)[`s${k + 1}`]);
+          return h('a', { class: `btn ${done ? 'done' : ''}`, href: `#/d/${id}/learn/${k + 1}/${i + 1}` }, name, done && icon('check'));
+        }))),
+      h('div', { class: 'part-body' }, cards));
+    return el;
+  }
+  function card(w) {
+    const face = h('button', {
+      class: `face ${prefs.cardKo ? 'open' : ''}`, type: 'button', 'aria-expanded': String(prefs.cardKo),
+      onclick: () => flip(el, () => face.setAttribute('aria-expanded', String(face.classList.toggle('open')))),
+    }, h('b', { class: lengthClass(w.word) }, w.word),
+    h('span', { class: 'mean' }, w.senses.map((s) => h('span', null, posMark(s.pos) || h('i'), h('span', null, unbroken(s.ko))))));
+    const el = h('li', null, face, starButton(store.wordProgress(id, w.id).star, (on) => store.setStar(id, w.id, on)));
+    return el;
+  }
+
   const n = store.stageCounts(d, words);
   const last = store.tests(id)[0];
-  drawList();
+  const main = h('div', { class: 'deck-body' });
+  const listTools = h('div', { class: 'filters' },
+    segment('보기', view.detail, [['full', '자세히'], ['brief', '단어와 뜻만']], (v) => { view.detail = v; redrawList(); }),
+    segment('가리기', view.cover, [['none', '모두 보기'], ['meaning', '뜻 가리기'], ['word', '단어 가리기']], (v) => { view.cover = v; redrawList(); }),
+    segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; redrawList(); }),
+    eyeToggle('listKo', '예문 해석', drawList));
+  const cardTools = h('div', { class: 'filters' },
+    sizeSelect(() => { drawParts(); rise(parts.children); }),
+    eyeToggle('cardKo', '뜻', () => { drawParts(); rise(parts.querySelectorAll('.part.open li'), { step: 18 }); }));
+  function redrawList() { drawList(); rise(list.children, { y: 12, step: 22 }); }
+  function drawBody() {
+    const cards = prefs.deck === 'cards';
+    listTools.hidden = cards;
+    cardTools.hidden = !cards;
+    cards ? drawParts() : drawList();
+    main.replaceChildren(cards ? parts : list);
+  }
+  drawBody();
 
   return h('div', null,
-    topbar(editableTitle(d.name, '단어장 이름', (name) => { store.updateDeck(id, { name }); toast('단어장 이름을 바꿨어요.'); refresh(); }), store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(store.deck(id)) }, '관리')),
+    topbar(editableTitle(d.name, '단어장 이름', (name) => { store.updateDeck(id, { name }); toast('단어장 이름을 바꿨어요.'); refresh(); }), store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(store.deck(id)) }, '관리'),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': '설정', onclick: () => popover('설정', [h('h2', null, '설정'), sizeRows(), voiceSelect()]) }, icon('gear'))),
     h('main', { class: 'page deck' },
       h('aside', { class: 'deck-side' },
         groups.length > 1 && rangePicker(d, groups),
@@ -75,14 +141,23 @@ export function deckView(id) {
           h('a', { class: 'btn', href: `#/d/${id}/print/exam` }, icon('print'), '시험지 만들기'))),
       h('section', { class: 'deck-main' },
         h('div', { class: 'filters' },
-          segment('보기', view.detail, [['full', '자세히'], ['brief', '단어와 뜻만']], (v) => { view.detail = v; drawList(); }),
-          segment('가리기', view.cover, [['none', '모두 보기'], ['meaning', '뜻 가리기'], ['word', '단어 가리기']], (v) => { view.cover = v; drawList(); }),
-          segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; drawList(); }),
-          eyeToggle('listKo', '예문 해석', drawList)),
-        list,
+          segment('보여 주는 방식', prefs.deck, [['list', '목록'], ['cards', '구간별 카드']], (v) => {
+            setPref('deck', v);
+            drawBody();
+            rise((v === 'cards' ? parts : list).children);
+          }), listTools, cardTools),
+        main,
         h('a', { class: 'btn add', href: `#/d/${id}/edit/new` }, icon('plus'), '단어 추가'))));
 }
 deckView.live = true;
+
+/** 한 구간의 단어 수 고르기 */
+export function sizeSelect(apply) {
+  const sizes = [...new Set([5, 10, 15, 20, 30, sectionSize()])].filter(Boolean).sort((a, b) => a - b);
+  return h('select', { class: 'size', 'aria-label': '한 구간의 단어 수', onchange: (e) => { setSectionSize(Number(e.target.value)); apply(); } },
+    sizes.map((k) => h('option', { value: String(k), selected: k === sectionSize() }, `${k}개씩`)),
+    h('option', { value: '0', selected: !sectionSize() }, '나누지 않기'));
+}
 
 // Day가 몇 개 없으면 버튼으로, 많으면 목록으로 고른다.
 function rangePicker(d, groups) {

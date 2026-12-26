@@ -1,6 +1,8 @@
 // 화면을 만드는 데 쓰는 작은 도구들. 글자는 모두 textContent로 넣어 HTML로 해석되지 않는다.
 import { headwordPattern } from './importer.js';
 import { bySense, relText, POS_LABEL } from './word.js';
+import { play, pop, thumb } from './motion.js';
+import { goodVoices, pickVoice } from './voice.js';
 
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -24,6 +26,11 @@ const ICONS = {
   folder: 'M3.500 7a1.500 1.500 0 011.500-1.500h4l2 2.500h8A1.500 1.500 0 0120.500 9.500V17a1.500 1.500 0 01-1.500 1.500H5A1.500 1.500 0 013.500 17z',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   check: 'M5 12.500l4.500 4.500L19 7.500',
+  cross: 'M6.500 6.500l11 11M17.500 6.500l-11 11',
+  down: 'M6 9.500l6 6 6-6',
+  next: 'M9.500 6l6 6-6 6',
+  deck: 'M7 4.500h9a2 2 0 012 2v11a2 2 0 01-2 2H7a1 1 0 01-1-1v-13a1 1 0 011-1zM9.500 4.500v15',
+  gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600z',
   eyeoff: 'M4 4l16 16M9.500 5.800A9 9 0 0112 5.500c6 0 9.500 6.500 9.500 6.500a16 16 0 01-2.700 3.400M6 7.700A16 16 0 002.500 12S6 18.500 12 18.500c1.500 0 2.800-.4 4-1',
   print: 'M7 9V4h10v5M7 17H4.500V9.500h15V17H17M7 14h10v6H7z',
@@ -84,6 +91,7 @@ export function toast(message) {
   const el = document.getElementById('toast');
   el.textContent = message;
   el.classList.add('show');
+  play(el, [{ opacity: 0, transform: 'translate(-50%, 28px) scale(.94)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { ms: 460 });
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
@@ -101,16 +109,16 @@ export function ask(message, okLabel) {
   });
 }
 
-let voice = null;
 export const canSpeak = 'speechSynthesis' in window;
+if (canSpeak) speechSynthesis.getVoices();   // 목록은 조금 늦게 준비되므로 미리 불러 둔다
 export function speak(text) {
   if (!canSpeak) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text.replace(/\([^)]*\)|[~…]/g, ' '));
   u.lang = 'en-US';
-  u.rate = 0.9;
-  voice ||= speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === 'en-US');
-  if (voice) u.voice = voice;
+  u.rate = 0.95;
+  const voice = pickVoice(speechSynthesis.getVoices(), prefs.voice);
+  if (voice) { u.voice = voice; u.lang = voice.lang; }
   speechSynthesis.speak(u);
 }
 
@@ -126,6 +134,7 @@ export function starButton(on, toggle) {
       e.stopPropagation();
       on = !on;
       btn.setAttribute('aria-pressed', String(on));
+      if (on) pop(btn.firstChild);
       toggle(on);
     },
   }, icon('star'));
@@ -139,6 +148,8 @@ export function markHeadword(sentence, word, make) {
   return [sentence.slice(0, m.index), make(m[0]), sentence.slice(m.index + m[0].length)];
 }
 
+/** '약속[계약]하다'가 대괄호에서 줄이 바뀌지 않게 붙인다. */
+export const unbroken = (ko) => ko.replace(/(?<=[가-힣])\[/g, '\u2060[').replace(/\](?=[가-힣])/g, ']\u2060');
 const POS_NAME = { 명: '명사', 동: '동사', 형: '형용사', 부: '부사', 전: '전치사', 접: '접속사', 대: '대명사', 감: '감탄사', 숙: '숙어' };
 export const posMark = (pos) => pos && h('span', { class: 'pos', 'aria-label': POS_NAME[pos], role: 'img' }, POS_LABEL[pos]);
 /** 유의어는 '=', 반의어는 '↔'로 구분한다. */
@@ -159,27 +170,64 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
     h('div', { class: 's-def' }, head, relatedLine(g)),
     g.ex.length > 0 && h('div', { class: 's-ex' }, g.ex.map(example)));
   const extra = loose.syn.length || loose.ant.length || loose.ex.length;
-  return h('div', { class: 'senses' },
+  return h('div', { class: 'senses', 'data-n': (senses.length || 1) + (extra > 0) },
     senses.length ? senses.map((s) => group(s, h('p', { class: 'meaning' },
       senses.length > 1 && h('i', { class: 'sense-no' }, s.n),
       posMark(s.pos),
-      h('span', { class: 'ko' }, cover('meaning', s.ko))))) : h('p', { class: 'meaning' }, '뜻 없음'),
+      h('span', { class: 'ko' }, cover('meaning', unbroken(s.ko)))))) : h('p', { class: 'meaning' }, '뜻 없음'),
     extra > 0 && group(loose));
 }
 
 // ── 보기 설정 ── 기기마다 기억한다.
 const PREFS = 'wordcard:view';
 /** ex 예문, ko 예문 해석(학습), listKo 예문 해석(단어장), write 스펠에서 쓸 것 */
-export const prefs = { ex: true, ko: false, listKo: true, write: 'en' };
+export const prefs = { ex: true, ko: false, listKo: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, voice: '', multi: false, need: 'one', home: 'grid', zWord: 1, zMean: 1, zEx: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
 export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
 
+// 글자 크기는 화면 전체에 배율로 건다. 인쇄물은 인쇄 화면의 글자 크기를 따로 쓴다.
+const SIZES = [['zWord', '--z-word', '단어'], ['zMean', '--z-mean', '뜻'], ['zEx', '--z-ex', '예문, 유의어']];
+const applySizes = () => SIZES.forEach(([key, name]) => document.documentElement.style.setProperty(name, prefs[key]));
+applySizes();
+/** 단어, 뜻, 예문의 글자 크기를 10%씩 바꾸는 줄들 */
+export const sizeRows = () => h('div', { class: 'sizes' }, h('h3', null, '글자 크기'), SIZES.map(([key, , label]) => {
+  const out = h('output');
+  const draw = () => { out.textContent = `${Math.round(prefs[key] * 100)}%`; less.disabled = prefs[key] <= 0.6; more.disabled = prefs[key] >= 1.8; };
+  const step = (by) => { setPref(key, Math.min(1.8, Math.max(0.6, Math.round((prefs[key] + by) * 10) / 10))); applySizes(); draw(); };
+  const less = h('button', { type: 'button', 'aria-label': `${label} 작게`, onclick: () => step(-0.1) }, '−');
+  const more = h('button', { type: 'button', 'aria-label': `${label} 크게`, onclick: () => step(0.1) }, '+');
+  draw();
+  return h('div', { class: 'size-row' }, h('span', null, label), less, out, more);
+}));
+
 /** 눈 모양 단추. 켜면 보이고 끄면 숨긴다. */
 export function eyeToggle(key, label, apply) {
-  const btn = h('button', { type: 'button', class: 'eye', onclick: () => { setPref(key, !prefs[key]); draw(); apply(); } });
+  const btn = h('button', { type: 'button', class: 'eye', onclick: () => { setPref(key, !prefs[key]); draw(); pop(btn.firstChild); apply(); } });
   const draw = () => { btn.replaceChildren(icon(prefs[key] ? 'eye' : 'eyeoff'), label, h('span', null, prefs[key] ? '보임' : '숨김')); btn.setAttribute('aria-pressed', String(prefs[key])); };
   draw();
+  btn.sync = draw;
   return btn;
+}
+/** 켜고 끄는 스위치 한 줄 */
+export const toggleRow = (label, key, apply) => h('label', { class: 'switch' }, h('span', null, label),
+  h('input', { type: 'checkbox', role: 'switch', checked: prefs[key], onchange: (e) => { setPref(key, e.target.checked); apply(); } }));
+/** 발음 목소리 고르기. 고르면 바로 들려준다. */
+export function voiceSelect() {
+  const all = canSpeak ? speechSynthesis.getVoices() : [];
+  const list = goodVoices(all);
+  if (!list.length) return null;
+  const now = pickVoice(all, prefs.voice);
+  return h('label', { class: 'field' }, h('span', null, '발음 목소리'),
+    h('select', { onchange: (e) => { setPref('voice', e.target.value); speak('This is how I sound.'); } },
+      list.map((v) => h('option', { value: v.voiceURI, selected: v === now }, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`))));
+}
+/** 오른쪽 위에 뜨는 작은 창. 바깥을 누르면 닫힌다. */
+export function popover(label, content, onclose) {
+  const dialog = h('dialog', { class: 'dialog pop', 'aria-label': label, onclose: () => { onclose?.(); dialog.remove(); }, onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+    h('div', { class: 'pop-body' }, content));
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
 }
 // 해석을 숨겼을 때는 가려진 해석을 눌러 그 문장만 볼 수 있다.
 document.addEventListener('click', (e) => { e.target.closest?.('.no-ko .ex-ko')?.classList.toggle('peek'); });
@@ -206,14 +254,19 @@ export function lengthClass(word) {
   return longest > 12 ? 'xlong' : longest > 9 ? 'long' : '';
 }
 
-export const segment = (label, value, options, onpick) => h('div', { class: 'segment', role: 'group', 'aria-label': label },
-  options.map(([v, text]) => h('button', {
+export function segment(label, value, options, onpick) {
+  const buttons = options.map(([v, text]) => h('button', {
     type: 'button', 'aria-pressed': String(v === value),
     onclick: (e) => {
-      for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      for (const b of buttons) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+      place();
       onpick(v);
     },
-  }, text)));
+  }, text));
+  const el = h('div', { class: 'segment', role: 'group', 'aria-label': label }, buttons);
+  const place = thumb(el, label, '[aria-pressed="true"]');
+  return el;
+}
 
 export const refresh = () => dispatchEvent(new Event('hashchange'));
 

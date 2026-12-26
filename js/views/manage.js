@@ -47,6 +47,31 @@ export function folderPicker(current = '') {
   };
 }
 
+export async function removeFolder(f) {
+  const n = store.decks().filter((d) => store.folderOf(d) === f.id).length;
+  if (!await ask(`'${f.name}' 폴더를 지울까요?${n ? ` 안에 있는 단어장 ${n}개는 지워지지 않고 폴더 밖으로 나옵니다.` : ''}`, '폴더 지우기')) return false;
+  store.deleteFolder(f.id);
+  return true;
+}
+export function manageFolder(f) {
+  const name = h('input', { type: 'text', value: f.name, maxlength: '60', required: true });
+  const close = () => dialog.close();
+  const dialog = h('dialog', { class: 'dialog', onclose: () => dialog.remove() },
+    h('form', {
+      onsubmit: (e) => {
+        e.preventDefault();
+        close();
+        const next = name.value.trim();
+        if (next && next !== f.name) { store.updateFolder(f.id, { name: next }); refresh(); }
+      },
+    },
+    h('label', { class: 'field' }, h('span', null, '폴더 이름'), name),
+    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: close }, '닫기'), h('button', { class: 'btn primary' }, '저장'))),
+    h('div', { class: 'menu' }, h('button', { type: 'button', onclick: async () => { close(); if (await removeFolder(f)) refresh(); } }, '폴더 지우기')));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 export function manageDeck(d) {
   const name = h('input', { type: 'text', value: d.name, maxlength: '60', required: true });
   const folder = folderPicker(store.folderOf(d));

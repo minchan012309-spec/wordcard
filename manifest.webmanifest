@@ -1,7 +1,7 @@
 {
-  "name": "워드카드",
-  "short_name": "워드카드",
-  "description": "엑셀로 만드는 나만의 단어장",
+  "name": "단단",
+  "short_name": "단단",
+  "description": "단어를 단단하게. 엑셀로 만드는 나만의 단어장",
   "lang": "ko",
   "id": "./",
   "start_url": "./",

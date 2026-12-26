@@ -1,5 +1,5 @@
 // 로그인 화면과 오른쪽 위 계정 버튼.
-import { h, ask, toast, refresh, go } from '../ui.js';
+import { h, ask, toast, refresh, go, popover } from '../ui.js';
 import { state, enabled, remembered, onStatus, signIn, signOut, sync } from '../sync.js';
 
 const ERRORS = {
@@ -32,8 +32,8 @@ const loginButton = (before) => h('button', {
 export const loginView = () => h('main', { class: 'login' },
   h('div', null,
     h('img', { src: 'icons/icon.svg', alt: '', width: '72', height: '72' }),
-    h('h1', null, '워드카드'),
-    h('p', null, '로그인하면 폰과 PC에서 같은 단어장으로 이어서 공부할 수 있어요.')),
+    h('h1', null, '단단'),
+    h('p', null, '단어를 단단하게. 로그인하면 폰과 PC에서 이어서 외울 수 있어요.')),
   h('div', null, loginButton(),
     h('button', { class: 'text-btn', type: 'button', onclick: () => { sessionStorage.setItem(GUEST, '1'); refresh(); } }, '로그인 없이 쓰기')));
 
@@ -50,7 +50,7 @@ async function logout() {
 const avatar = (user) => h('span', { class: 'avatar', 'aria-hidden': 'true' }, [...(user.displayName || user.email || '나')][0].toUpperCase());
 
 function openAccount() {
-  const box = h('div', { class: 'account-body' });
+  const box = h('div', { class: 'pop-body' });
   const close = () => dialog.close();
   const draw = () => {
     const { status, user, syncedAt, pending } = state();
@@ -64,10 +64,9 @@ function openAccount() {
       : [h('p', null, enabled ? '로그인하면 이 기기의 단어장이 계정에 올라가고 폰과 PC가 이어집니다.' : '아직 Firebase가 연결되지 않아 이 기기에만 저장됩니다.'), enabled && loginButton(close)].filter(Boolean)));
   };
   const stop = onStatus(draw);
-  const dialog = h('dialog', { class: 'dialog account', 'aria-label': '계정', onclose: () => { stop(); dialog.remove(); }, onclick: (e) => { if (e.target === dialog) close(); } }, box);
   draw();
-  document.body.append(dialog);
-  dialog.showModal();
+  const dialog = popover('계정', box, stop);
+  dialog.classList.add('account');
 }
 
 /** 상단 바 오른쪽 끝의 계정 버튼. 상태가 바뀌면 스스로 다시 그린다. */

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSpelling, checkMeaning, makeChoices, pickQuestions, LoopQueue } from '../js/quiz.js';
+import { checkSpelling, checkMeaning, gradeMeaning, makeParts, makeChoices, pickQuestions, LoopQueue } from '../js/quiz.js';
 import { sections } from '../js/scope.js';
+import { goodVoices, pickVoice } from '../js/voice.js';
 import { applyMark, pieces, moveMarks, fieldsOf } from '../js/marks.js';
 import { mergeDeck, mergeProgress, mergeWord, emptyWordProgress, same } from '../js/merge.js';
 
@@ -34,9 +35,50 @@ test('반복 줄: 틀린 단어는 뒤에 다시 나오고, 다 맞혀야 끝난
   assert.equal(q.done, 0);
   while (q.current) q.pass();
   assert.equal(q.done, 6);
+  const hinted = new LoopQueue([1, 2, 3, 4, 5, 6]);
+  hinted.fail(3);   // 힌트를 본 단어는 3개 뒤에 다시 나온다
+  assert.deepEqual(hinted.queue, [2, 3, 4, 1, 5, 6]);
   const one = new LoopQueue([1]);
   one.fail();
   assert.equal(one.current, 1);
+});
+
+test('뜻 쓰기 채점: 하나만, 번호마다, 모두', () => {
+  const w = { senses: [{ n: 1, pos: '동', ko: '유래하다, 이끌어 내다; 추론하다 (from)' }, { n: 2, pos: '동', ko: '얻다' }] };
+  assert.ok(gradeMeaning(w, '추론').ok);
+  assert.ok(gradeMeaning(w, '유래하기').ok);
+  assert.deepEqual(gradeMeaning(w, '박탈하다').wrong, ['박탈하다']);
+  assert.ok(!gradeMeaning(w, '유래하다', 'each').ok);
+  assert.ok(gradeMeaning(w, '얻다, 추론하다', 'each').ok);
+  assert.deepEqual(gradeMeaning(w, '유래하다, 얻다', 'all').left, ['이끌어 내다', '추론하다 (from)']);
+  assert.ok(gradeMeaning(w, '얻다 유래하다 이끌어내다 추론하다', 'all').ok);
+  const need = { senses: [{ n: 1, pos: '형', ko: '필요한' }] };
+  assert.ok(!gradeMeaning(need, '필요 없는').ok);
+  assert.ok(!gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '늘이다' }] }, '늘리다').ok);
+  assert.ok(gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '받아들이다' }] }, '받아들리다').ok);   // 낱자 하나 잘못 침
+  assert.ok(!gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '들어가다' }] }, '들어오다').ok);
+  assert.ok(gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '약속[계약, 약혼]하다' }] }, '약속[계약, 약혼]하다').ok);
+});
+
+test('여러 개 고르기: 뜻을 모두 쪼개 넣고 겹치는 오답은 넣지 않는다', () => {
+  const w = (id, word, ko, syn = []) => ({ id, word, senses: [{ n: 1, pos: '동', ko }], syn: syn.map((x) => ({ n: 1, w: x })), ant: [], ex: [] });
+  const target = w('1', 'derive', '유래하다, 이끌어 내다; 추론하다 (from)', ['stem']);
+  const pool = [target, w('2', 'stem', '비롯되다'), w('3', 'infer', '추론하다'), w('4', 'run', '달리다'), w('5', 'eat', '먹다'), w('6', 'see', '보다'), w('7', 'hear', '듣다')];
+  const parts = makeParts(target, pool);
+  assert.equal(parts.length, 6);
+  assert.deepEqual(parts.filter((x) => x.right).map((x) => x.text).sort(), ['유래하다', '이끌어 내다', '추론하다 (from)']);
+  assert.ok(parts.every((x) => x.right || !/추론|비롯/.test(x.text)));
+});
+
+test('발음은 장난용 음성과 기계음을 피하고 자연스러운 음성으로 읽는다', () => {
+  const v = (name, lang = 'en-US') => ({ name, lang, voiceURI: name });
+  const mac = [v('Albert'), v('Bells'), v('Daniel', 'en-GB'), v('Eddy (English (US))'), v('Samantha'), v('Yuna', 'ko-KR')];
+  assert.equal(pickVoice(mac).name, 'Samantha');
+  assert.equal(pickVoice([...mac, v('Google US English')]).name, 'Google US English');
+  assert.equal(pickVoice([...mac, v('Ava (Premium)'), v('Google US English')]).name, 'Ava (Premium)');
+  assert.equal(pickVoice(mac, 'Daniel').name, 'Daniel');
+  assert.ok(goodVoices(mac).every((x) => !/Albert|Bells|Yuna/.test(x.name)));
+  assert.equal(pickVoice([]), null);
 });
 
 test('병합: 단어마다 나중에 학습한 기록이 남고, 서로 다른 단어는 둘 다 남는다', () => {
