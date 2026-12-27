@@ -1193,7 +1193,8 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .setup .s-body { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-content: center; align-items: center; gap: 6vw; padding-block: 0 4vh; }
   .setup .s-sub { margin-top: 4px; }
   .setup .history { max-width: 420px; margin-top: 40px; }
-  .set-row { grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 20px; padding: 24px 0; }
+  /* 창이 낮으면 줄 사이를 좁혀 고를 것이 한 화면에 다 보이게 한다 */
+  .set-row { grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 20px; padding: clamp(9px, 5vh - 26px, 24px) 0; }
   .set-row + .set-row { border-top: 1px solid var(--line); }
   .set-row h3 { font-size: 1.1rem; }
   .chip { min-height: 50px; padding-inline: 18px; font-size: 1.05rem; }
@@ -1208,7 +1209,9 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .listen { font-size: 1.3rem; }
   .english .choice { font-size: calc(1.7rem * var(--z-word)); }
   .phone-only { display: none !important; }
+  .kinds { gap: 8px; }
   .kinds > div { grid-template-columns: 6rem minmax(0, 1fr); }
+  .kinds .chip { min-height: 44px; }
 }
 /* 구간은 넓은 화면에서만 늘어놓는다 */
 @media (max-width: 1399px) { .sections { display: none; } }
