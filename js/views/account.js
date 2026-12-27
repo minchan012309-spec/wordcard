@@ -1,5 +1,5 @@
 // 로그인 화면과 오른쪽 위 계정 버튼.
-import { h, ask, toast, refresh, go, popover } from '../ui.js';
+import { h, ask, toast, refresh, go, popover, pocket } from '../ui.js';
 import { state, enabled, remembered, onStatus, signIn, signOut, sync } from '../sync.js';
 
 const ERRORS = {
@@ -30,12 +30,11 @@ const loginButton = (before) => h('button', {
 }, '구글로 로그인');
 
 export const loginView = () => h('main', { class: 'login' },
-  h('div', null,
-    h('img', { src: 'icons/icon.svg', alt: '', width: '72', height: '72' }),
-    h('h1', null, 'SSOK'),
+  h('div', null, pocket(2), h('h1', null, 'SSOK'),
     h('p', null, '머릿속에 쏙 들어가는 단어장이에요. 로그인하면 폰과 PC에서 이어서 외울 수 있어요.')),
   h('div', null, loginButton(),
     h('button', { class: 'text-btn', type: 'button', onclick: () => { sessionStorage.setItem(GUEST, '1'); refresh(); } }, '로그인 없이 쓰기')));
+loginView.white = true;
 
 async function logout() {
   if (!await ask('로그아웃하면 이 기기에 저장된 사본이 지워집니다. 서버의 단어장과 기록은 그대로 있고, 다시 로그인하면 돌아옵니다.', '로그아웃')) return;

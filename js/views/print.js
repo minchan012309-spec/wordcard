@@ -1,13 +1,14 @@
 // A4 인쇄. 화면에서 종이 그대로 미리 보고, 보이는 대로 인쇄한다.
-import { h, topbar, segment, markHeadword, lengthClass, posMark } from '../ui.js';
+import { h, icon, topbar, segment, chip, stepRow, markHeadword, lengthClass, posMark } from '../ui.js';
 import * as store from '../store.js';
 import { bySense, relText } from '../word.js';
 import { headwordPattern } from '../importer.js';
 import { pieces } from '../marks.js';
 import { enableMarks } from '../marker.js';
 import { buildExam, wordBank, fitCounts, firstLetters } from '../exam.js';
-import { groupsOf, scopeOf } from '../scope.js';
+import { groupsOf, scopeOf, shortRange } from '../scope.js';
 import { missing } from './deck.js';
+import { FROM, pickFrom, fromBar } from './study.js';
 
 const KEY = 'wordcard:print';
 const DEFAULTS = {
@@ -25,15 +26,6 @@ function loadOptions() {
   };
 }
 
-/** 이어진 범위는 처음과 끝만 쓴다: Day 03, Day 04, Day 05 → Day 03-05 */
-export function shortRange(picked, all) {
-  const at = all.indexOf(picked[0]);
-  if (picked.length < 2 || picked.some((g, i) => all[at + i] !== g)) return picked.join(', ');
-  const prefix = /^\D*/.exec(picked[0])[0];
-  const last = picked.at(-1);
-  return `${picked[0]}-${prefix && last.startsWith(prefix) ? last.slice(prefix.length) : last}`;
-}
-
 export function printView(id, kind) {
   const d = store.deck(id);
   if (!d) return missing();
@@ -42,20 +34,24 @@ export function printView(id, kind) {
   const groups = groupsOf(d);
   const picked = new Set(scopeOf(d) ? [scopeOf(d)] : groups);
   let title = kind === 'exam' ? `${d.name} 시험` : d.name;
+  let kindOf = 'all';      // 전체, 북마크, 틀린 단어 가운데 넣을 것
   let from = 1, to = 0;
   let exam = null;
 
   const sheets = h('div', { class: 'sheets' });
-  const note = h('p', { class: 'hint', role: 'status' });
+  const note = h('p', { class: 'print-note', role: 'status' });
+  const tell = (main, ...more) => note.replaceChildren(h('b', null, main), ...more.filter(Boolean).map((x) => h('span', null, x)));
   const save = () => localStorage.setItem(KEY, JSON.stringify(options));
 
-  const inGroups = () => d.words.filter((w) => !groups.length || !w.group || picked.has(w.group));
+  const ofGroups = () => d.words.filter((w) => !groups.length || !w.group || picked.has(w.group));
+  const inGroups = () => pickFrom(d, ofGroups(), kindOf);
   const words = () => { const all = inGroups(); return all.slice(from - 1, to || all.length); };
   const rangeText = () => {
     const all = inGroups();
-    const base = shortRange(groups.filter((g) => picked.has(g)), groups);
+    // 모아 보기의 범위는 단어장 이름이라, 모두 넣을 때는 적지 않는다.
+    const base = d.isSet && picked.size === groups.length ? '' : shortRange(groups.filter((g) => picked.has(g)), groups);
     const last = Math.min(to || all.length, all.length);
-    return from > 1 || last < all.length ? `${base} ${from}~${last}번째`.trim() : base;
+    return [base, kindOf !== 'all' && FROM[kindOf][0], (from > 1 || last < all.length) && `${from}~${last}번째`].filter(Boolean).join(' ');
   };
 
   let job = 0;
@@ -69,16 +65,16 @@ export function printView(id, kind) {
     document.body.append(host);
     try {
       const ctx = { id, host, title, range: rangeText(), words: words(), font: options.font, o };
-      if (!ctx.words.length) { sheets.replaceChildren(); note.textContent = '이 범위에 단어가 없어요.'; return; }
+      if (!ctx.words.length) { sheets.replaceChildren(); tell('이 범위에 단어가 없어요'); return; }
       if (kind === 'book') {
         const { pages, total } = o.style === 'list' ? layoutList(ctx) : layoutBook(ctx);
-        note.textContent = `${total}${o.style === 'list' ? '줄' : '단어'}, A4 ${pages.length}장`;
+        tell(`A4 ${pages.length}장`, `${total}${o.style === 'list' ? '줄' : '단어'}`);
         sheets.replaceChildren(...pages);
       } else {
         exam ||= buildExam(ctx.words);
         const { pages, counts, cut } = layoutExam(ctx, exam);
         const total = counts.meaning + counts.syn + counts.ant + counts.cloze;
-        note.textContent = `뜻 ${counts.meaning}, 유의어 ${counts.syn}, 반의어 ${counts.ant}, 예문 ${counts.cloze}, 모두 ${total}문항${cut ? '. 한 장에 맞추려고 문항을 줄였어요.' : ''}`;
+        tell(`${total}문항`, `뜻 ${counts.meaning}, 유의어 ${counts.syn}, 반의어 ${counts.ant}, 예문 ${counts.cloze}`, cut && '한 장에 맞추려고 문항을 줄였어요.');
         sheets.replaceChildren(...pages);
       }
       scale();
@@ -87,7 +83,7 @@ export function printView(id, kind) {
   const redraw = () => { exam = null; render(); };
   if (kind === 'book') enableMarks(sheets, id, render);
 
-  // 넓은 화면에서는 두 장을 나란히, 좁은 화면에서는 한 장을 줄여서 보여준다. 인쇄에는 영향이 없다.
+  // 넓은 화면에서는 두 장을 나란히, 폰에서는 옆으로 넘겨 보게 다음 장이 조금 보이도록 줄인다. 인쇄에는 영향이 없다.
   function scale() {
     const page = sheets.firstElementChild;
     if (!page) return;
@@ -95,24 +91,36 @@ export function printView(id, kind) {
     const wide = page.offsetWidth;
     const room = sheets.clientWidth;
     if (!wide || !room) return;
-    const two = sheets.children.length > 1 && room > wide * 1.35;
-    sheets.style.setProperty('--zoom', String(two ? (room - 22) / 2 / wide : Math.min(1.25, room / wide)));
+    const many = sheets.children.length > 1;
+    const swipe = getComputedStyle(sheets).overflowX === 'auto';
+    sheets.style.setProperty('--zoom', String(swipe ? (many ? room * 0.84 : room - 36) / wide : many && room > wide * 1.35 ? (room - 22) / 2 / wide : Math.min(1.25, room / wide)));
   }
   const watch = new ResizeObserver(() => { if (sheets.isConnected) scale(); });
   watch.observe(sheets);
 
   // ── 설정 ──
-  const field = (label, el, hint) => h('label', { class: 'field' }, h('span', null, label), el, hint && h('small', { class: 'hint' }, hint));
-  const number = (label, value, min, max, set, step = '1') => field(label, h('input', {
-    type: 'number', value: String(value), min: String(min), max: String(max), step, inputmode: 'decimal',
-    onchange: (e) => { const v = Math.min(max, Math.max(min, Number(e.target.value) || min)); e.target.value = String(v); set(v); },
+  const field = (label, el) => h('label', { class: 'field' }, h('span', null, label), el);
+  const group = (label, ...el) => h('div', { class: 'field' }, h('span', null, label), el);
+  const number = (label, value, min, max, set) => field(label, h('input', {
+    type: 'number', value: String(value), min: String(min), max: String(max), inputmode: 'numeric',
+    onchange: (e) => { const v = Math.min(max, Math.max(min, Math.round(Number(e.target.value)) || min)); e.target.value = String(v); set(v); },
   }));
-  const group = (label, el) => h('div', { class: 'field' }, h('span', null, label), el);
-  const check = (label, on, set) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: on, onchange: (e) => set(e.target.checked) }), label);
+  const chips = (label, list) => h('div', { class: 'chips', role: 'group', 'aria-label': label }, list);
+  const sizeRow = (min, max) => stepRow('글자 크기', o.size, { min, max, by: 0.5, show: (v) => `${v}pt` }, (v) => { o.size = v; render(); });
 
-  const toInput = h('input', { type: 'number', min: '1', value: String(inGroups().length), inputmode: 'numeric', onchange: (e) => { to = Math.max(from, Number(e.target.value) || 0); redraw(); } });
-  const fromInput = h('input', { type: 'number', min: '1', value: '1', inputmode: 'numeric', onchange: (e) => { from = Math.max(1, Math.min(Number(e.target.value) || 1, inGroups().length)); e.target.value = String(from); if (to && to < from) { to = from; toInput.value = String(to); } redraw(); } });
-  const resetRange = () => { from = 1; to = 0; fromInput.value = '1'; toInput.value = String(inGroups().length); redraw(); };
+  // 넣을 단어: Day, 북마크나 틀린 단어만, 몇 번째부터 몇 번째까지
+  const kinds = h('div', { class: 'print-kinds' });
+  const drawKinds = () => {
+    const words = ofGroups();
+    if (!pickFrom(d, words, kindOf).length) kindOf = 'all';
+    kinds.replaceChildren(fromBar(d, words, kindOf, (v) => { kindOf = v; resetRange(); }) || '');
+  };
+  const toInput = h('input', { type: 'number', min: '1', 'aria-label': '마지막 단어', inputmode: 'numeric', onchange: (e) => { to = Math.max(from, Number(e.target.value) || 0); redraw(); } });
+  const fromInput = h('input', { type: 'number', min: '1', 'aria-label': '첫 단어', inputmode: 'numeric', onchange: (e) => { from = Math.max(1, Math.min(Number(e.target.value) || 1, inGroups().length)); e.target.value = String(from); if (to && to < from) { to = from; toInput.value = String(to); } redraw(); } });
+  const showRange = () => { from = 1; to = 0; fromInput.value = '1'; toInput.value = String(inGroups().length); };
+  const resetRange = () => { showRange(); redraw(); };
+  drawKinds();
+  showRange();
 
   // 한 줄씩 모양에서는 예문처럼 못 쓰는 설정을 숨긴다.
   const onlyIn = (style, ...els) => els.map((el) => { el.dataset.style = style; el.hidden = o.style !== style; return el; });
@@ -121,34 +129,33 @@ export function printView(id, kind) {
     for (const el of controls.querySelectorAll('[data-style]')) el.hidden = el.dataset.style !== v;
     render();
   };
-  const show = (k, label) => check(label, o.show[k], (on) => { o.show[k] = on; render(); });
+  const show = (k, label) => chip(label, o.show[k], (on) => { o.show[k] = on; render(); });
+  const print = (cls) => h('button', { class: `btn primary ${cls}`, type: 'button', onclick: () => window.print() }, '인쇄 또는 PDF 저장');
 
-  const controls = h('aside', { class: 'controls' },
-    h('button', { class: 'btn primary wide', type: 'button', onclick: () => window.print() }, '인쇄 또는 PDF 저장'), note,
+  const controls = h('aside', { class: 'card controls' },
+    note, print('wide pc-only'),
     field('제목', h('input', { type: 'text', id: 'print-title', value: title, maxlength: '80', oninput: (e) => { title = e.target.value; render(); } })),
-    groups.length > 0 && group('범위', h('div', { class: 'checks' }, groups.map((g) => check(g, picked.has(g), (on) => { on ? picked.add(g) : picked.delete(g); resetRange(); })))),
-    group(groups.length ? '그중 몇 번째 단어부터 몇 번째까지' : '몇 번째 단어부터 몇 번째까지', h('div', { class: 'range' }, fromInput, '~', toInput)),
-    group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지'], ['SUIT', '수트']], (v) => { options.font = v; render(); })),
+    group('넣을 단어',
+      groups.length > 1 && chips('범위', groups.map((g) => chip(g, picked.has(g), (on) => { on ? picked.add(g) : picked.delete(g); drawKinds(); resetRange(); }))),
+      kinds, h('div', { class: 'range' }, fromInput, h('span', null, '번째부터'), toInput, h('span', null, '번째까지'))),
     kind === 'book' ? [
       group('단어장 모양', segment('단어장 모양', o.style, [['basic', '기본'], ['list', '유반의어도 한 줄씩']], setStyle)),
-      onlyIn('list', h('p', { class: 'hint' }, '유의어·반의어도 일반 단어처럼 번호와 뜻을 붙여 한 줄에 하나씩 넣고, 뜻이 여러 개면 뜻마다 한 줄씩 써요. 예문은 빠져요.')),
       group('한 줄에 단어 수', segment('한 줄에 단어 수', o.cols, [['auto', '자동'], ...[1, 2, 3, 4].map((n) => [n, `${n}개`])], (v) => { o.cols = v; render(); })),
-      onlyIn('basic', h('p', { class: 'hint' }, '자동은 예문이 있으면 1개, 없으면 2개로 맞춰요.')),
-      number('글자 크기 (pt)', o.size, 6, 14, (v) => { o.size = v; render(); }, '0.5'),
+      group('넣을 내용', chips('넣을 내용', [show('rel', '유의어·반의어'),
+        ...onlyIn('list', show('pos', '품사')),
+        ...onlyIn('basic', show('ex', '예문'), show('exKo', '예문 해석'), show('derived', '파생어'), show('origin', '어원'))])),
       group('가리기', segment('가리기', o.hide, [['none', '없음'], ['meaning', '뜻 빈칸'], ['word', '단어 빈칸']], (v) => { o.hide = v; render(); })),
-      h('p', { class: 'hint' }, '미리보기에서 글자를 선택하면 형광펜과 글자색을 칠할 수 있어요.'),
-      group('넣을 내용', h('div', { class: 'checks' }, show('rel', '유의어·반의어'),
-        onlyIn('list', show('pos', '품사')),
-        onlyIn('basic', show('ex', '예문'), show('exKo', '예문 해석'), show('derived', '파생어'), show('origin', '어원')))),
+      sizeRow(6, 14),
     ] : [
-      h('div', { class: 'pair' }, [['meaning', '뜻 쓰기'], ['syn', '유의어 쓰기'], ['ant', '반의어 쓰기'], ['cloze', '예문 빈칸']].map(([k, label]) => number(label, o[k], 0, 100, (v) => { o[k] = v; render(); }))),
-      h('p', { class: 'hint' }, '한 장을 넘으면 문항 수를 자동으로 줄입니다. 유의어나 반의어가 없는 단어는 문제로 나오지 않아요.'),
-      number('글자 크기 (pt)', o.size, 7, 11, (v) => { o.size = v; render(); }, '0.5'),
+      group('문항 수', h('div', { class: 'pair counts' }, [['meaning', '뜻 쓰기'], ['syn', '유의어 쓰기'], ['ant', '반의어 쓰기'], ['cloze', '예문 빈칸']].map(([k, label]) => number(label, o[k], 0, 100, (v) => { o[k] = v; render(); })))),
+      h('button', { class: 'btn plain', type: 'button', onclick: redraw }, icon('shuffle'), '문제 다시 뽑기'),
       group('인쇄할 것', segment('인쇄할 것', o.pages, [['both', '시험지+정답'], ['exam', '시험지만'], ['key', '정답만']], (v) => { o.pages = v; render(); })),
-      h('button', { class: 'btn', type: 'button', onclick: redraw }, '문제 다시 뽑기'),
-    ]);
+      sizeRow(7, 11),
+    ],
+    group('글꼴', segment('글꼴', options.font, [['Pretendard', '프리텐다드'], ['Paperlogy', '페이퍼로지'], ['SUIT', '수트']], (v) => { options.font = v; render(); })),
+    kind === 'book' && h('p', { class: 'hint' }, '미리보기에서 글자를 선택하면 형광펜과 글자색을 칠할 수 있어요.'));
   render();
-  return h('div', { class: 'print-view' }, topbar(kind === 'exam' ? '시험지' : '단어장 인쇄', `/d/${id}`), h('main', { class: 'print-main' }, controls, sheets));
+  return h('div', { class: 'print-view' }, topbar(kind === 'exam' ? '시험지' : '단어장 인쇄', `/d/${id}`), h('main', { class: 'print-main' }, controls, sheets, h('div', { class: 's-act phone-only' }, print(''))));
 }
 
 // ── 종이 ───────────────────────────────────────────────────

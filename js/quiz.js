@@ -155,6 +155,17 @@ export function pickQuestions(words, order, count, isStarred, random = Math.rand
   return all.slice(0, count || all.length);
 }
 
+/** 고른 유형을 문제마다 고르게 나눠 준다. fits(단어, 유형)가 거짓이면 그 유형은 내지 않는다. */
+export function dealTypes(words, types, fits) {
+  let turn = 0;
+  return words.map((w) => {
+    const order = types.map((_, k) => types[(turn + k) % types.length]);
+    const type = order.find((t) => fits(w, t));
+    turn += order.indexOf(type) + 1;
+    return type;
+  });
+}
+
 /** 다 맞힐 때까지 도는 줄. 틀린 단어는 몇 문제 뒤에 다시 나온다. */
 export class LoopQueue {
   constructor(items, gap = 4) {

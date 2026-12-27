@@ -1,6 +1,7 @@
 // 기기 안의 저장소(IndexedDB). 화면은 항상 여기서 읽고 여기에 쓴다.
 // 서버 연동(sync.js)은 '아직 안 올린 것(dirty)' 목록을 보고 뒤에서 따로 돈다.
 import { mergers, KINDS, emptyWordProgress, same } from './merge.js';
+import { dayOf, studyDay, isDue, isWrong, answered } from './review.js';
 
 const GUEST = 'guest';
 
@@ -128,13 +129,44 @@ export const decks = () => [...data.decks.values()]
   .filter((d) => !d.deleted).sort((a, b) => b.createdAt - a.createdAt);
 
 export const deck = (id) => {
+  if (SETS[id]) return gathered.get(id) || gather(id);
   const d = data.decks.get(id);
   return d && !d.deleted ? d : null;
 };
 
+// ── 모아 보기 ── 여러 단어장에서 모은 단어들. 단어장처럼 열어 공부하지만, 기록은 원래 단어장에 남는다.
+export const SETS = { _due: '오늘 복습', _wrong: '틀린 단어', _star: '북마크' };
+const IN_SET = { _due: isDue, _wrong: isWrong, _star: (p) => p.star };
+const gathered = new Map();
+const homeDeck = new Map();   // 단어 id → 원래 단어장 id
+/** 지금 기록으로 다시 모은다. 공부하는 동안에는 모아 둔 목록이 바뀌지 않아야 해서, 화면을 새로 열 때만 부른다. */
+export function gather(id) {
+  const words = decks().flatMap((d) => d.words.filter((w) => IN_SET[id](wordProgress(d.id, w.id)))
+    .map((w) => { homeDeck.set(w.id, d.id); return { ...w, group: d.name }; }));
+  const set = { id, name: SETS[id], words, isSet: true, passed: { s1: new Set(), s2: new Set(), s3: new Set() } };
+  gathered.set(id, set);
+  return set;
+}
+/** 이 단어가 들어 있는 원래 단어장의 id */
+export const deckIdOf = (deckId, wordId) => (SETS[deckId] ? homeDeck.get(wordId) : deckId);
+/** 모아 보기마다 단어가 몇 개인지 */
+export function setCounts() {
+  const n = { _due: 0, _wrong: 0, _star: 0 };
+  const now = Date.now();
+  for (const d of decks()) for (const w of d.words) {
+    const p = wordProgress(d.id, w.id);
+    if (isDue(p, now)) n._due++;
+    if (isWrong(p)) n._wrong++;
+    if (p.star) n._star++;
+  }
+  return n;
+}
+
+/** 단어 id는 앱 전체에서 하나뿐이어야 하므로, 다른 단어장에서 베껴 와도 새로 붙인다. */
+export const freshWords = (words) => words.map((w) => ({ ...w, id: uid() }));
 export function createDeck(name, words, folder = '') {
   const now = Date.now();
-  const doc = { id: uid(), name, folder, words: words.map((w) => ({ id: uid(), ...w })), createdAt: now, editedAt: now };
+  const doc = { id: uid(), name, folder, words: freshWords(words), createdAt: now, editedAt: now };
   save('decks', doc);
   return doc;
 }
@@ -142,6 +174,27 @@ export function createDeck(name, words, folder = '') {
 export function updateDeck(id, change) {
   const prev = data.decks.get(id);
   save('decks', { ...prev, ...change, editedAt: after(prev.editedAt) });
+}
+
+/** 단어를 다른 단어장으로 베낀다. 새 단어로 치므로 학습 기록은 따라가지 않는다. */
+export const copyWords = (words, toId) => updateDeck(toId, { words: [...deck(toId).words, ...freshWords(words.map(({ group, ...w }) => ({ ...w, group: '' })))] });
+/** 단어를 다른 단어장으로 옮긴다. 북마크와 학습 기록도 함께 간다. */
+export function moveWords(fromId, ids, toId) {
+  const words = deck(fromId).words.filter((w) => ids.has(w.id));
+  const records = Object.fromEntries(words.map((w) => [w.id, progressDoc(fromId).w[w.id]]).filter(([, p]) => p));
+  updateDeck(toId, { words: [...deck(toId).words, ...words] });
+  if (Object.keys(records).length) save('progress', { id: toId, w: records, tests: {} });
+  removeWords(fromId, ids);
+}
+/** 단어를 지운다. 돌려준 함수를 부르면 있던 자리에 되살린다. */
+export function removeWords(deckId, ids) {
+  const gone = deck(deckId).words.map((w, i) => [i, w]).filter(([, w]) => ids.has(w.id));
+  updateDeck(deckId, { words: deck(deckId).words.filter((w) => !ids.has(w.id)) });
+  return () => {
+    const words = [...deck(deckId)?.words || []];
+    for (const [i, w] of gone) if (!words.some((x) => x.id === w.id)) words.splice(i, 0, w);
+    updateDeck(deckId, { words });
+  };
 }
 
 /** 다른 기기에도 삭제를 알려야 하므로, 내용만 비우고 삭제 표시를 남긴다. */
@@ -171,10 +224,17 @@ export const deleteFolder = (id) => updateFolder(id, { deleted: true, name: '' }
 // ── 학습 기록 ──────────────────────────────────────────────
 
 const progressDoc = (deckId) => data.progress.get(deckId) || { id: deckId, w: {}, tests: {} };
-export const wordProgress = (deckId, wordId) => progressDoc(deckId).w[wordId] || emptyWordProgress();
+export const wordProgress = (deckId, wordId) => progressDoc(deckIdOf(deckId, wordId)).w[wordId] || emptyWordProgress();
 export const tests = (deckId) => Object.values(progressDoc(deckId).tests).sort((a, b) => b.at - a.at);
 
-const saveWords = (deckId, changed) => save('progress', { id: deckId, w: changed, tests: {} });
+function saveWords(deckId, changed) {
+  const byDeck = new Map();
+  for (const [wordId, p] of Object.entries(changed)) {
+    const id = deckIdOf(deckId, wordId);
+    byDeck.set(id, { ...byDeck.get(id), [wordId]: p });
+  }
+  for (const [id, w] of byDeck) save('progress', { id, w, tests: {} });
+}
 
 export function setStar(deckId, wordId, star) {
   const p = wordProgress(deckId, wordId);
@@ -189,22 +249,54 @@ export function setMarks(deckId, changed) {
   })));
 }
 
-export function recordStudy(deckId, wordId, change) {
+export function recordStudy(deckId, wordId, change = {}) {
   const p = wordProgress(deckId, wordId);
-  saveWords(deckId, { [wordId]: { ...p, ...change, at: after(p.at) } });
+  const today = dayOf(Date.now());
+  saveWords(deckId, { [wordId]: { ...p, ...change, at: after(p.at), day: today } });
+  if (studyDay(p) !== today) countToday(today);
 }
+/** 문제를 맞거나 틀린 것을 남긴다. first는 이번에 한 번에 맞혔는지, change는 함께 남길 것(통과한 단계) */
+export const recordAnswer = (deckId, wordId, ok, first, change) =>
+  recordStudy(deckId, wordId, { ...answered(wordProgress(deckId, wordId), ok, first), ...change });
 
-export const addWrong = (deckId, wordId) =>
-  recordStudy(deckId, wordId, { wrong: wordProgress(deckId, wordId).wrong + 1 });
+// ── 날마다 공부한 단어 수 ──
+const LOG = '_log';
+/** 단어마다 마지막으로 공부한 날. 옮긴 단어는 기록이 두 곳에 남아 있어서 늦은 쪽만 센다. */
+function lastDays() {
+  const last = new Map();
+  for (const doc of data.progress.values()) for (const [id, p] of Object.entries(doc.w)) {
+    const day = studyDay(p);
+    if (day !== null) last.set(id, Math.max(day, last.get(id) ?? day));
+  }
+  return [...last.values()];
+}
+const countToday = (today) => save('progress', { id: LOG, w: {}, tests: {}, days: { [today]: lastDays().filter((day) => day === today).length } });
+/** 날 → 그날 공부한 단어 수. 기록을 남기기 전의 날은 단어마다 마지막으로 공부한 날로 채운다. */
+export function studyDays() {
+  const days = new Map();
+  for (const day of lastDays()) days.set(day, (days.get(day) || 0) + 1);
+  for (const [day, n] of Object.entries(progressDoc(LOG).days || {})) days.set(Number(day), Math.max(days.get(Number(day)) || 0, n));
+  return days;
+}
 
 /** 고른 단어의 3단계 학습을 처음부터 다시 하게 한다. 북마크와 틀린 횟수는 그대로 둔다. */
 export function resetStages(deckId, wordIds) {
   const changed = {};
   for (const id of wordIds) {
     const p = wordProgress(deckId, id);
-    changed[id] = { ...p, s1: false, s2: false, s3: false, at: after(p.at) };
+    if (SETS[deckId]) { for (const s of Object.values(deck(deckId).passed)) s.delete(id); continue; }
+    const day = studyDay(p);
+    changed[id] = { ...p, s1: false, s2: false, s3: false, at: after(p.at), ...(day !== null && { day }) };
   }
   saveWords(deckId, changed);
+}
+/** 한 단계(1~3)를 통과했는지. 모아 보기는 원래 단어장의 단계와 따로 센다. */
+export const passed = (d, wordId, stage) => (d.isSet ? d.passed[`s${stage}`].has(wordId) : wordProgress(d.id, wordId)[`s${stage}`]);
+export function pass(d, wordId, stage, first) {
+  if (d.isSet) d.passed[`s${stage}`].add(wordId);
+  const change = d.isSet ? {} : { [`s${stage}`]: true };
+  // 암기는 스스로 매기는 것이라 다시 볼 날을 정하는 데는 쓰지 않는다.
+  stage === 1 ? recordStudy(d.id, wordId, change) : recordAnswer(d.id, wordId, true, first, change);
 }
 
 export function addTest(deckId, result) {
@@ -217,6 +309,21 @@ export function stageCounts(d, words = d.words) {
   for (const w of words) {
     const p = wordProgress(d.id, w.id);
     for (const s of ['s1', 's2', 's3']) if (p[s]) n[s]++;
+  }
+  return n;
+}
+
+// ── 백업 ──────────────────────────────────────────────────
+
+export const backup = () => ({ app: 'ssok', at: Date.now(), ...Object.fromEntries(KINDS.map((kind) => [kind, [...data[kind].values()].filter((x) => !x.deleted)])) });
+/** 백업을 지금 것과 합친다. 양쪽에 다 있으면 나중에 고친 쪽이 남고, 지운 것은 되살아난다. 돌아온 단어장 수를 돌려준다. */
+export function restore(file) {
+  if (file?.app !== 'ssok' || !KINDS.every((kind) => Array.isArray(file[kind]) && file[kind].every((x) => typeof x?.id === 'string'))) throw new Error('not a backup');
+  let n = 0;
+  for (const kind of KINDS) for (const doc of file[kind]) {
+    const now = data[kind].get(doc.id);
+    if (kind === 'decks' && (!now || now.deleted)) n++;
+    save(kind, now?.deleted ? { ...doc, editedAt: after(now.editedAt) } : doc);
   }
   return n;
 }

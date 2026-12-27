@@ -5,10 +5,12 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { home } from './views/home.js';
 import { importView, openDropped } from './views/import.js';
-import { deckView, editView, missing } from './views/deck.js';
+import { deckView, missing } from './views/deck.js';
+import { editView } from './views/edit.js';
 import { cardsView, learnView, testView } from './views/study.js';
 import { printView } from './views/print.js';
 import { accountButton, loginNeeded, loginView } from './views/account.js';
+import { goal } from './scope.js';
 
 const ROUTES = [
   [/^\/?$/, home],
@@ -28,6 +30,11 @@ let gated = false;   // 로그인 화면을 보여 주는 중인지
 setCorner(accountButton);
 watchKeyboard();
 
+const root = document.documentElement;
+/** 폰의 상태 표시줄을 화면 바탕색에 맞춘다. */
+const paint = () => { document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor; };
+addEventListener('themechange', paint);
+
 // 주소가 길수록 깊은 화면이다. 폴더와 단어장은 목록 바로 아래로 본다.
 const level = (path) => path.split('/').filter(Boolean).length;
 
@@ -42,7 +49,10 @@ function render() {
   shownPath = path;
   gated = loginNeeded();
   current = gated ? loginView : view;
+  root.classList.toggle('white', !!current.white);   // 공부하는 화면과 로그인 화면은 바탕이 희다
+  paint();
   if (gated) { app.replaceChildren(loginView()); enter(app, from || 1); return; }
+  if (view !== editView) goal.back = '';   // 단어를 고친 뒤 돌아갈 곳은 단어장 화면이 다시 정한다
   app.replaceChildren(view(...(re ? re.exec(path).slice(1).filter((x) => x !== undefined) : [])));
   scrollTo(0, same ? y : 0);
   enter(app, from);
@@ -94,7 +104,7 @@ try {
   await sync.start();
 } catch (err) {
   console.error(err);
-  app.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'empty' }, h('h2', null, '저장소를 열지 못했어요'),
+  app.replaceChildren(h('main', { class: 'page' }, h('section', { class: 'welcome' }, h('h2', null, '저장소를 열지 못했어요'),
     h('p', null, '시크릿 모드이거나 저장 공간이 부족할 수 있어요. 일반 창에서 다시 열어 주세요.'))));
 }
 // 홈 화면에 추가해 앱처럼 열었을 때는 저장한 단어장을 브라우저가 임의로 지우지 않게 한다.

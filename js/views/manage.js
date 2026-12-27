@@ -1,4 +1,4 @@
-import { h, go, ask, toast, refresh, icon } from '../ui.js';
+import { h, go, ask, askName, toast, refresh, icon } from '../ui.js';
 import * as store from '../store.js';
 import { TEMPLATE_COLUMNS } from '../importer.js';
 import { formatSenses, formatRelated, formatExamples, formatExamplesKo, formatLevel } from '../word.js';
@@ -47,67 +47,70 @@ export function folderPicker(current = '') {
   };
 }
 
-export async function removeFolder(f) {
+/** 폴더만 지운다. 안에 있던 단어장은 폴더 밖으로 나온다. */
+function removeFolder(f) {
   const n = store.decks().filter((d) => store.folderOf(d) === f.id).length;
-  if (!await ask(`'${f.name}' 폴더를 지울까요?${n ? ` 안에 있는 단어장 ${n}개는 지워지지 않고 폴더 밖으로 나옵니다.` : ''}`, '폴더 지우기')) return false;
   store.deleteFolder(f.id);
-  return true;
+  toast(n ? `폴더를 지웠어요. 단어장 ${n}개는 밖으로 나왔어요.` : '폴더를 지웠어요.', () => { store.updateFolder(f.id, { deleted: false, name: f.name }); refresh(); });
+  location.hash === '#/' ? refresh() : go('/');
 }
-export function manageFolder(f) {
-  const name = h('input', { type: 'text', value: f.name, maxlength: '60', required: true });
-  const close = () => dialog.close();
-  const dialog = h('dialog', { class: 'dialog', onclose: () => dialog.remove() },
-    h('form', {
-      onsubmit: (e) => {
-        e.preventDefault();
-        close();
-        const next = name.value.trim();
-        if (next && next !== f.name) { store.updateFolder(f.id, { name: next }); refresh(); }
-      },
-    },
-    h('label', { class: 'field' }, h('span', null, '폴더 이름'), name),
-    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: close }, '닫기'), h('button', { class: 'btn primary' }, '저장'))),
-    h('div', { class: 'menu' }, h('button', { type: 'button', onclick: async () => { close(); if (await removeFolder(f)) refresh(); } }, '폴더 지우기')));
-  document.body.append(dialog);
-  dialog.showModal();
-}
+export const folderItems = (f) => [
+  ['edit', '이름 바꾸기', async () => { const name = await askName('폴더 이름', f.name, '저장'); if (name && name !== f.name) { store.updateFolder(f.id, { name }); refresh(); } }],
+  ['trash', '폴더 지우기', () => removeFolder(f), true],
+];
 
-export function manageDeck(d) {
+/** 이름과 폴더를 고치는 창 */
+function editDeck(d) {
   const name = h('input', { type: 'text', value: d.name, maxlength: '60', required: true });
   const folder = folderPicker(store.folderOf(d));
-  const close = () => dialog.close();
-  const then = (fn) => async () => { close(); await fn(); };
-  const dialog = h('dialog', { class: 'dialog', onclose: () => dialog.remove() },
+  const dialog = h('dialog', { class: 'dialog', 'aria-label': '이름·폴더 바꾸기', onclose: () => dialog.remove() },
     h('form', {
       onsubmit: (e) => {
         e.preventDefault();
-        close();
+        dialog.close();
         const change = { name: name.value.trim() || d.name, folder: folder.value() };
         if (change.name !== d.name || change.folder !== store.folderOf(d)) store.updateDeck(d.id, change);
         refresh();
       },
     },
     h('label', { class: 'field' }, h('span', null, '단어장 이름'), name), folder.el,
-    h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: close }, '닫기'), h('button', { class: 'btn primary' }, '저장'))),
-    h('div', { class: 'menu' },
-      h('button', { type: 'button', onclick: then(() => exportDeck(d)) }, '엑셀로 내보내기'),
-      h('button', {
-        type: 'button', onclick: then(async () => {
-          if (!await ask('3단계 학습 진도를 처음으로 되돌릴까요? 북마크와 테스트 기록은 남습니다.', '진도 되돌리기')) return;
-          store.resetStages(d.id, d.words.map((w) => w.id));
-          refresh();
-        }),
-      }, '학습 진도 되돌리기'),
-      h('button', {
-        type: 'button', onclick: then(async () => {
-          if (!await ask(`'${d.name}' 단어장을 삭제할까요? 연동된 다른 기기에서도 사라지고 되돌릴 수 없습니다.`, '삭제')) return;
-          store.deleteDeck(d.id);
-          toast('단어장을 삭제했어요.');
-          location.hash === '#/' ? refresh() : go('/');
-        }),
-      }, '단어장 삭제')));
+    h('div', { class: 'row end' }, h('button', { class: 'btn plain', type: 'button', onclick: () => dialog.close() }, '취소'), h('button', { class: 'btn primary' }, '저장'))));
   document.body.append(dialog);
   dialog.showModal();
+}
+async function removeDeck(d) {
+  if (!await ask(`'${d.name}' 단어장을 지울까요? 연동된 다른 기기에서도 사라져요.`, '지우기')) return;
+  store.deleteDeck(d.id);
+  toast('단어장을 지웠어요.', () => { store.updateDeck(d.id, { deleted: false, name: d.name, words: d.words }); refresh(); });
+  /^#\/($|f\/)/.test(location.hash) ? refresh() : go('/');
+}
+async function resetDeck(d) {
+  if (!await ask('암기, 리콜, 스펠 진도를 처음으로 되돌릴까요? 북마크와 테스트 점수는 남아요.', '되돌리기')) return;
+  store.resetStages(d.id, d.words.map((w) => w.id));
+  refresh();
+}
+/** 단어장에서 할 수 있는 일. more는 단어장 화면에만 있는 일 */
+export const deckItems = (d, more = []) => [
+  ['edit', '이름·폴더 바꾸기', () => editDeck(d)],
+  ...more,
+  ['copy', '똑같이 하나 더 만들기', () => { store.createDeck(`${d.name} 사본`.slice(0, 60), d.words, store.folderOf(d)); toast('단어장을 복제했어요.'); go('/'); refresh(); }],
+  ['save', '엑셀로 저장', () => exportDeck(d)],
+  ['replay', '학습 진도 되돌리기', () => resetDeck(d)],
+  ['trash', '단어장 지우기', () => removeDeck(d), true],
+];
+
+/** 단어장 하나를 고르는 창. 그 자리에서 새로 만들 수도 있다. 닫으면 null. */
+export function chooseDeck(title, except) {
+  return new Promise((resolve) => {
+    let made = null;
+    const pick = (make) => async () => { made = await make(); if (made) dialog.close(); };
+    const rows = store.decks().filter((d) => d.id !== except).map((d) => h('button', { type: 'button', onclick: pick(() => d) }, icon('deck'), h('span', null, d.name), h('small', null, `${d.words.length}단어`)));
+    const dialog = h('dialog', { class: 'dialog', 'aria-label': title, onclose: () => { dialog.remove(); resolve(made); }, onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+      h('h2', null, title),
+      h('div', { class: 'menu tall' }, h('button', { type: 'button', onclick: pick(async () => { const name = await askName('새 단어장 이름', '', '만들기'); return name && store.createDeck(name, []); }) }, icon('plus'), '새 단어장'), rows));
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 /** 양식과 같은 열로 내보낸다. 가져오기가 그대로 다시 읽을 수 있다. */

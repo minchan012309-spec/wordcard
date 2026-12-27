@@ -243,3 +243,19 @@ export function bySense(w) {
 /** 객관식 보기처럼 짧게 보여줄 뜻: 뜻마다 앞의 두 표현, 최대 세 뜻. */
 export const briefMeaning = (w) => w.senses.slice(0, 3)
   .map((s) => splitTop(s.ko).slice(0, 2).join(', ')).join(' / ');
+
+// ── 찾기 ─────────────────────────────────────────────────
+
+const plain = (s) => (s || '').toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
+/** 잘 맞는 순서: 같은 단어, 그 말로 시작하는 단어, 들어 있는 단어, 뜻, 유의어·반의어. related는 찾은 유의어·반의어 */
+export function findWords(decks, text) {
+  const q = plain(text);
+  const found = [];
+  if (q) for (const d of decks) for (const w of d.words) {
+    const word = plain(w.word);
+    const related = [...w.syn, ...w.ant].find((r) => plain(r.w).includes(q) || plain(r.note).includes(q));
+    const rank = word === q ? 0 : word.startsWith(q) ? 1 : word.includes(q) ? 2 : w.senses.some((s) => plain(s.ko).includes(q)) ? 3 : related ? 4 : -1;
+    if (rank >= 0) found.push({ rank, d, w, related: rank === 4 ? related.w : '' });
+  }
+  return found.sort((a, b) => a.rank - b.rank || (a.rank < 3 ? a.w.word.length - b.w.word.length : 0));
+}

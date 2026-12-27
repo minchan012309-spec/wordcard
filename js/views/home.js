@@ -1,10 +1,15 @@
-import { h, icon, topbar, go, askName, toast, refresh, segment, prefs, setPref } from '../ui.js';
+import { h, icon, topbar, go, askName, toast, refresh, segment, prefs, setPref, ring, pocket, menuButton, editableTitle } from '../ui.js';
 import * as store from '../store.js';
 import { briefMeaning } from '../word.js';
-import { groupsOf, setScope } from '../scope.js';
+import { groupsOf, scopeOf, setScope, sections, sectionName, sectionSize, shortRange } from '../scope.js';
+import { dayOf, weekOf, streakOf } from '../review.js';
 import { slide, rise } from '../motion.js';
 import { sampleName, sampleWords } from '../sample.js';
-import { manageDeck, manageFolder, removeFolder } from './manage.js';
+import { deckItems, folderItems } from './manage.js';
+import { searchButton } from './search.js';
+import { settingsButton } from './settings.js';
+
+const STAGES = ['암기', '리콜', '스펠'];
 
 /** 암기, 리콜, 스펠을 합쳐 얼마나 끝냈는지 */
 export function percentOf(d, words) {
@@ -27,28 +32,85 @@ const dropTarget = (folderId, label) => ({
     const id = e.dataTransfer.getData(DRAG);
     if (!id) return;
     e.preventDefault();
+    const from = store.deck(id)?.folder || '';
     store.updateDeck(id, { folder: folderId });
-    toast(`'${label}'(으)로 옮겼어요.`);
+    toast(`'${label}' 폴더로 옮겼어요.`, () => { store.updateDeck(id, { folder: from }); refresh(); });
     refresh();
   },
 });
-const deckMenu = (d) => h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${d.name} 관리`, onclick: () => manageDeck(d) }, icon('more'));
-const folderMenu = (f) => h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${f.name} 폴더 관리`, onclick: () => manageFolder(f) }, icon('more'));
-const decksIn = (folderId) => store.decks().filter((d) => store.folderOf(d) === folderId);
+const deckMenu = (d) => menuButton(d.name, () => deckItems(d));
+const folderMenu = (f) => menuButton(f.name, () => folderItems(f));
+/** 마지막으로 공부한 시각 */
+const studiedAt = (d) => Math.max(0, ...d.words.map((w) => store.wordProgress(d.id, w.id).at || 0));
+const byName = (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true });
+function sorted(decks) {
+  if (prefs.sort === 'name') return decks.sort(byName);
+  if (prefs.sort !== 'recent') return decks;   // 저장소가 새로 만든 순서로 준다
+  const at = new Map(decks.map((d) => [d, studiedAt(d) || d.createdAt]));
+  return decks.sort((a, b) => at.get(b) - at.get(a));
+}
+const decksIn = (folderId) => sorted(store.decks().filter((d) => store.folderOf(d) === folderId));
+
+// ── 오늘 할 것 ── 이어서 하기, 다시 볼 단어, 이번 주
+
+/** 가장 최근에 공부한 단어장에서 아직 안 끝난 첫 구간과 단계. 모두 끝냈으면 stage가 없다. */
+function nextStep() {
+  const decks = store.decks().filter((d) => d.words.some((w) => w.senses.length)).map((d) => ({ d, at: studiedAt(d) })).sort((a, b) => b.at - a.at);
+  for (const { d, at } of decks) {
+    const now = scopeOf(d);
+    for (const group of [now, ...(now ? groupsOf(d).filter((g) => g !== now) : [])]) {
+      const list = sections(d.words.filter((w) => w.senses.length && (!group || w.group === group)), sectionSize());
+      for (const [i, s] of list.entries()) for (const stage of [1, 2, 3]) {
+        if (!s.words.every((w) => store.passed(d, w.id, stage))) return { d, at, group, stage, no: i + 1, name: list.length > 1 && sectionName(i + 1) };
+      }
+    }
+  }
+  return decks[0] && { d: decks[0].d };
+}
+function goOn() {
+  const step = nextStep();
+  if (!step) return null;
+  const { d, stage } = step;
+  const open = () => {
+    if (!stage) { go(`/d/${d.id}/test`); return; }
+    setScope(d, step.group);
+    go(`/d/${d.id}/learn/${stage}/${step.no}`);
+  };
+  return h('section', { class: 'card go-on' }, ring(percentOf(d)),
+    h('div', null, h('h2', null, h('a', { href: `#/d/${d.id}` }, d.name)),
+      h('p', null, stage ? [step.group, step.name, STAGES[stage - 1]].filter(Boolean).join(' ') : '3단계를 모두 끝냈어요')),
+    h('button', { class: 'btn primary', type: 'button', onclick: open }, !stage ? '테스트' : step.at ? '이어서 하기' : '시작하기'));
+}
+function again() {
+  const n = store.setCounts();
+  const row = (id, sign) => h(n[id] ? 'a' : 'span', { class: 'again-row', href: n[id] ? `#/d/${id}` : null }, icon(sign), h('span', null, store.SETS[id]), h('b', null, n[id]), icon('next'));
+  return h('section', { class: 'card again', 'aria-label': '다시 볼 단어' }, row('_due', 'replay'), row('_wrong', 'cross'), row('_star', 'star'));
+}
+function week() {
+  const today = dayOf(Date.now());
+  const days = store.studyDays();
+  const streak = streakOf(days, today);
+  const n = days.get(today) || 0;
+  return h('section', { class: 'card week' },
+    h('h2', null, streak > 1 ? `${streak}일째 공부하고 있어요` : n ? '오늘 공부를 시작했어요' : '이번 주'),
+    h('p', null, n ? `오늘 ${n}단어` : '오늘은 아직 안 했어요'),
+    h('ol', null, weekOf(today).map((day, i) => h('li', {
+      class: `${days.has(day) ? 'done' : ''} ${day === today ? 'today' : ''} ${day > today ? 'later' : ''}`, title: days.has(day) ? `${days.get(day)}단어` : null,
+    }, h('i', null, icon('check')), h('span', null, '월화수목금토일'[i])))));
+}
 
 // ── 기본 ───────────────────────────────────────────────────
 
-const deckRow = (d) => h('li', { class: 'deck-row', ...draggable(d) },
-  h('a', { href: `#/d/${d.id}`, draggable: 'false' },
-    h('span', { class: 'deck-name' }, d.name), h('span', { class: 'deck-count' }, `${d.words.length}단어`), percentBar(percentOf(d))),
+const about = (d) => { const g = groupsOf(d); return [`${d.words.length}단어`, g.length > 1 && shortRange(g, g)].filter(Boolean).join(', '); };
+const deckTile = (d) => h('li', { class: 'card tile deck-row', ...draggable(d) },
+  h('a', { href: `#/d/${d.id}`, draggable: 'false' }, ring(percentOf(d)), h('span', null, h('b', { class: 'deck-name' }, d.name), h('small', null, about(d)))),
   deckMenu(d));
-
+const folderTile = (f) => { const n = decksIn(f.id).length; return h('li', { class: 'card tile folder-row' },
+  h('a', { href: `#/f/${f.id}`, ...dropTarget(f.id, f.name) }, pocket(n), h('span', null, h('b', { class: 'deck-name' }, f.name), h('small', null, n ? `단어장 ${n}개` : '비어 있어요'))),
+  folderMenu(f)); };
 const gridView = (folders, decks, empty) => [
-  folders.length > 0 && h('ul', { class: 'folders' }, folders.map((f) => h('li', null,
-    h('a', { href: `#/f/${f.id}`, ...dropTarget(f.id, f.name) }, icon('folder'),
-      h('span', { class: 'deck-name' }, f.name),
-      h('span', { class: 'deck-count' }, `${decksIn(f.id).length}개`))))),
-  decks.length > 0 ? h('ul', { class: 'deck-list' }, decks.map(deckRow)) : h('p', { class: 'hint center' }, empty),
+  folders.length + decks.length > 0 && h('ul', { class: 'tiles' }, folders.map(folderTile), decks.map(deckTile)),
+  !decks.length && !folders.length && h('p', { class: 'nothing' }, empty),
 ];
 
 // ── 리스트 ── 한 줄에 하나씩. 폴더는 그 자리에서 펼친다.
@@ -70,18 +132,18 @@ function folderLine(f) {
       fold.setAttribute('aria-expanded', String(on));
       if (on) rise(inside.children, { y: -10, step: 24 });
     },
-  }, icon('next'), icon('folder'), h('span', { class: 'deck-name' }, f.name), h('span', { class: 'deck-count' }, `${decks.length}개`));
+  }, icon('next'), pocket(decks.length), h('span', { class: 'deck-name' }, f.name), h('span', { class: 'deck-count' }, `${decks.length}개`));
   return h('li', null, h('div', { class: 'line-row' }, fold, folderMenu(f)), inside);
 }
 const listView = (folders, decks, empty) => (folders.length || decks.length
-  ? h('ul', { class: 'lines' }, folders.map(folderLine), decks.map(deckLine))
-  : h('p', { class: 'hint center' }, empty));
+  ? h('ul', { class: 'card lines' }, folders.map(folderLine), decks.map(deckLine))
+  : h('p', { class: 'nothing' }, empty));
 
 // ── 계층 ── 고른 것의 안쪽이 오른쪽 칸에 이어서 열린다. 폴더 → 단어장 → Day → 단어
 
 const at = { folder: '', deck: '', group: null };
 function columnsView(root) {
-  const el = h('div', { class: 'finder' });
+  const el = h('div', { class: 'card finder' });
   /** 왼쪽에서 i번째 칸까지만 남기고 그 오른쪽에 새 칸을 연다. */
   const open = (i, col) => {
     while (el.children.length > i) el.lastChild.remove();
@@ -101,15 +163,15 @@ function columnsView(root) {
         choose();
         open(i + 1, inner());
       },
-    }, mark && icon(mark), h('span', { class: 'deck-name' }, name), note && h('span', { class: 'deck-count' }, note), icon('next'));
+    }, mark, h('span', { class: 'deck-name' }, name), note && h('span', { class: 'deck-count' }, note), icon('next'));
     return h('li', { class: 'col-row' }, btn, menu);
   }
   const deckItem = (i) => (d) => row({
-    i, mark: 'deck', name: d.name, note: String(d.words.length), chosen: at.deck === d.id, menu: deckMenu(d), props: draggable(d),
+    i, mark: icon('deck'), name: d.name, note: String(d.words.length), chosen: at.deck === d.id, menu: deckMenu(d), props: draggable(d),
     choose: () => { at.deck = d.id; at.group = null; if (!store.folderOf(d)) at.folder = ''; }, inner: () => deckColumn(i + 1, d), dbl: () => go(`/d/${d.id}`),
   });
   const folderItem = (i) => (f) => row({
-    i, mark: 'folder', name: f.name, note: String(decksIn(f.id).length), chosen: at.folder === f.id, menu: folderMenu(f), props: dropTarget(f.id, f.name),
+    i, mark: pocket(decksIn(f.id).length), name: f.name, note: String(decksIn(f.id).length), chosen: at.folder === f.id, menu: folderMenu(f), props: dropTarget(f.id, f.name),
     choose: () => { Object.assign(at, { folder: f.id, deck: '', group: null }); }, inner: () => folderColumn(i + 1, f),
   });
   const folderColumn = (i, f) => column(f.name, decksIn(f.id).map(deckItem(i)));
@@ -144,49 +206,49 @@ function columnsView(root) {
   return el;
 }
 
+// ── 화면 ───────────────────────────────────────────────────
+
+const sortRow = () => h('div', { class: 'field' }, h('span', null, '단어장 순서'),
+  segment('단어장 순서', prefs.sort, [['new', '새로 만든 순'], ['recent', '최근 공부한 순'], ['name', '이름순']], (v) => { setPref('sort', v); refresh(); }));
+
+const welcome = () => h('section', { class: 'welcome' }, pocket(2),
+  h('h2', null, '단어장을 하나 넣어 볼까요?'),
+  h('p', null, '학원 단어장을 엑셀로 바꿔 올리면 외우기, 테스트, 인쇄까지 바로 할 수 있어요.'),
+  h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/import' }, '단어장 추가'),
+    h('button', { class: 'btn plain', type: 'button', onclick: () => go(`/d/${store.createDeck(sampleName, sampleWords).id}`) }, '예시로 둘러보기')));
+
 export function home(folderId = '') {
   const folder = folderId && store.folder(folderId);
   if (folderId && !folder) { go('/'); return h('div'); }
-  const all = store.decks();
   const folders = folderId ? [] : store.folders();
   const newFolder = async () => {
     const name = await askName('새 폴더 이름', '', '만들기');
     if (name) { store.createFolder(name); refresh(); }
   };
-  const rename = async () => {
-    const name = await askName('폴더 이름', folder.name, '저장');
-    if (name && name !== folder.name) { store.updateFolder(folderId, { name }); refresh(); }
-  };
-  const remove = async () => { if (await removeFolder(folder)) go('/'); };
-  const sample = () => go(`/d/${store.createDeck(sampleName, sampleWords).id}`);
-
-  const empty = folderId ? '이 폴더는 비어 있어요. 단어장의 관리 메뉴에서 폴더를 고르면 여기로 옮겨집니다.' : '폴더에 넣지 않은 단어장이 없어요.';
+  const inside = decksIn(folderId);
+  const empty = folderId ? '비어 있는 폴더예요. 단어장 메뉴의 이름·폴더 바꾸기에서 여기로 옮길 수 있어요.' : '폴더에 넣지 않은 단어장이 없어요.';
   const shelf = h('div', { class: 'shelf' });
   const draw = () => shelf.replaceChildren(...[prefs.home === 'columns' ? columnsView(folderId)
-    : (prefs.home === 'list' ? listView : gridView)(folders, decksIn(folderId), empty)].flat().filter(Boolean));
+    : (prefs.home === 'list' ? listView : gridView)(folders, inside, empty)].flat().filter(Boolean));
   draw();
+  const tools = [searchButton(), settingsButton(sortRow), folder && menuButton(folder.name, () => folderItems(folder))];
+  const bar = folder ? topbar(editableTitle(folder.name, '폴더 이름', (name) => store.updateFolder(folderId, { name })), '/', tools)
+    : topbar([h('img', { src: 'icons/icon.svg', alt: '', width: '30', height: '30' }), 'SSOK'], null, tools);
+  bar.classList.toggle('brand', !folder);
+  if (!folder && !store.decks().length && !folders.length) return h('div', null, bar, h('main', { class: 'page home' }, welcome()));
 
-  return h('div', null,
-    topbar(folder ? folder.name : '내 단어장', folder ? '/' : null,
-      folder && [h('button', { class: 'text-btn', type: 'button', onclick: rename }, '이름 변경'), h('button', { class: 'text-btn', type: 'button', onclick: remove }, '지우기')]),
-    h('main', { class: 'page' },
-      all.length === 0 && !folders.length
-        ? h('section', { class: 'empty' },
-          h('h2', null, '아직 단어장이 없어요'),
-          h('p', null, '엑셀 파일을 이 화면에 끌어다 놓거나, 단어장 추가를 눌러 시작하세요.'),
-          h('div', { class: 'row' },
-            h('a', { class: 'btn primary', href: '#/import' }, '단어장 추가'),
-            h('button', { class: 'btn', type: 'button', onclick: sample }, '예시로 둘러보기')))
-        : [
-          h('div', { class: 'row home-actions' },
-            h('a', { class: 'btn primary', href: `#/import${folderId ? `/${folderId}` : ''}` }, icon('plus'), '단어장 추가'),
-            !folderId && h('button', { class: 'btn', type: 'button', onclick: newFolder }, icon('folder'), '새 폴더'),
-            segment('보는 방식', prefs.home, [['grid', '기본'], ['columns', '계층'], ['list', '리스트']], (v) => {
-              setPref('home', v);
-              draw();
-              rise(shelf.querySelectorAll('.folders > li, .deck-row, .lines > li, .col'), { step: 24 });
-            })),
-          shelf,
-        ]));
+  return h('div', null, bar,
+    h('main', { class: 'page home' },
+      !folder && store.decks().length > 0 && h('div', { class: 'home-top' }, goOn(), again(), week()),
+      h('div', { class: 'shelf-head' },
+        h('h2', null, folder ? `단어장 ${inside.length}개` : '내 단어장'),
+        segment('보는 방식', prefs.home, [['grid', h('span', null, '기본'), 'grid'], ['columns', h('span', null, '계층'), 'columns'], ['list', h('span', null, '리스트'), 'list']], (v) => {
+          setPref('home', v);
+          draw();
+          rise(shelf.querySelectorAll('.tile, .lines > li, .col'), { step: 24 });
+        }),
+        !folder && h('button', { class: 'btn plain', type: 'button', 'aria-label': '새 폴더', onclick: newFolder }, icon('folder'), h('span', null, '새 폴더')),
+        h('a', { class: 'btn primary', href: `#/import${folderId ? `/${folderId}` : ''}`, 'aria-label': '단어장 추가' }, icon('plus'), h('span', null, '단어장 추가'))),
+      shelf));
 }
 home.live = true;

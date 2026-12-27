@@ -88,7 +88,7 @@ export function thumb(el, name, selected) {
 }
 
 // ── 화면 전환 ──
-const LISTS = '.step-row, .quick a, .words > li, .part, .grid-cards > li, .folders > li, .deck-row, .lines > li, .col, .import-side > *, .controls > *, .login > div > *, .choose, .result-list > li';
+const LISTS = '.home-top > *, .step-row, .quick a, .words > li, .part, .grid-cards > li, .tile, .lines > li, .col, .controls > *, .login > div > *, .set-row';
 /** @param from 들어오는 쪽. 1은 오른쪽(더 깊은 화면), -1은 왼쪽(뒤로), 0은 같은 화면에서 내용만 바뀜 */
 export function enter(root, from) {
   const main = root.querySelector('main');

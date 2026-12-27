@@ -2,9 +2,9 @@
 const CACHE = 'wordcard-v1';
 const FILES = [
   './', 'css/app.css', 'css/print.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'js/main.js', 'js/ui.js', 'js/motion.js', 'js/voice.js', 'js/ai-voice.js', 'js/audio.js', 'js/keyboard.js', 'js/voice-worker.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/firebase-config.js', 'js/word.js',
+  'js/main.js', 'js/ui.js', 'js/motion.js', 'js/voice.js', 'js/ai-voice.js', 'js/audio.js', 'js/keyboard.js', 'js/voice-worker.js', 'js/store.js', 'js/merge.js', 'js/sync.js', 'js/firebase-config.js', 'js/word.js', 'js/review.js',
   'js/importer.js', 'js/quiz.js', 'js/exam.js', 'js/prompt.js', 'js/sample.js', 'js/scope.js', 'js/marks.js', 'js/marker.js',
-  'js/views/home.js', 'js/views/manage.js', 'js/views/import.js', 'js/views/deck.js', 'js/views/study.js', 'js/views/print.js', 'js/views/account.js',
+  'js/views/home.js', 'js/views/manage.js', 'js/views/search.js', 'js/views/settings.js', 'js/views/import.js', 'js/views/deck.js', 'js/views/edit.js', 'js/views/study.js', 'js/views/print.js', 'js/views/account.js',
   'vendor/firebase.js', 'vendor/excel.js', 'assets/wordcard-template.xlsx',
   ...['Pretendard', 'Paperlogy', 'SUIT'].flatMap((f) => ['Regular', 'SemiBold', 'Bold'].map((w) => `fonts/${f}-${w}.woff2`)),
 ];
