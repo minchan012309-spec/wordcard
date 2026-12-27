@@ -121,7 +121,7 @@ kbd { font: 600 .75rem var(--body); border: 1px solid currentColor; border-radiu
 @keyframes ssok { from { opacity: 0; transform: translateY(-74px) rotate(var(--from)); } 25% { opacity: 1; } 62% { transform: translateY(9px) rotate(var(--to)); } to { transform: rotate(var(--to)); } }
 @keyframes ssok-in { 35% { transform: scale(1.05, .94); } 70% { transform: scale(.985, 1.02); } }
 .login p { color: var(--text); font-size: 1.06rem; }
-.login p, .welcome p, .s-sub { text-wrap: balance; }
+.login p, .welcome p, .s-sub, .deck-name, .go-on h2 { text-wrap: balance; }
 .login .text-btn { color: var(--soft); }
 .login .btn { min-height: 56px; border-radius: 18px; font-size: 1.12rem; }
 @media (min-width: 700px) { .login { grid-template-rows: auto auto; align-content: center; gap: 36px; } }
@@ -688,7 +688,9 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .s-bar { grid-area: bar; display: flex; align-items: center; gap: 8px; padding: 4px 0 4px var(--gutter); min-width: 0; }
 .s-bar:empty { display: none; }
 .s-opts select { width: auto; min-height: 40px; background-color: transparent; background-position-x: right; color: var(--soft); font-weight: 600; font-size: .95rem; padding: 4px 22px 4px 6px; }
-.sections { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+/* 줄이 길면 옆으로 넘겨 보고, 더 있는 쪽은 흐려진다. */
+.sections { flex: 1; min-width: 0; display: flex; gap: 6px; padding-right: 22px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(to left, transparent, #000 22px); }
+.sections.cut { mask-image: linear-gradient(to right, transparent, #000 22px calc(100% - 22px), transparent); }
 .section { flex: none; display: inline-flex; align-items: center; gap: 3px; min-height: 38px; padding: 4px 14px; border-radius: 99px; color: var(--soft); font-size: .95rem; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; }
 .section:hover { background: var(--fill); }
 .section .icon { width: 16px; height: 16px; stroke-width: 2.8; color: var(--blue); }

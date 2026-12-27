@@ -78,11 +78,19 @@ export function thumb(el, name, selected) {
     const moved = last && last.now.transform !== now.transform;
     // 고르자마자 화면을 새로 그리면 새 판이 움직이던 자리에서 이어 간다.
     const trip = moved && t - tapped < SLIDE * 2 ? { from: last.now, at: t } : !moved && last?.at > t - SLIDE ? last : { at: -SLIDE };
-    places.set(name, { now, from: trip.from, at: trip.at });
+    places.set(name, { now, from: trip.from, at: trip.at, x: last?.x });
     plate.getAnimations().forEach((x) => x.cancel());
     const run = trip.from && play(plate, [trip.from, now], { ms: SLIDE });
     if (run) run.currentTime = t - trip.at;
+    // 줄이 칸보다 길면 고른 것이 가운데 오게 넘긴다.
+    if (el.scrollWidth <= el.clientWidth) return;
+    if (run) el.scrollLeft = last.x || 0;
+    el.scrollTo({ left: on.offsetLeft + (on.offsetWidth - el.clientWidth) / 2, behavior: run ? 'smooth' : 'instant' });
   };
+  el.addEventListener('scroll', () => {
+    el.classList.toggle('cut', el.scrollLeft > 2);
+    if (places.has(name)) places.get(name).x = el.scrollLeft;
+  }, { passive: true });
   new ResizeObserver(place).observe(el);
   return place;
 }

@@ -141,12 +141,14 @@ export function ask(message, okLabel) {
 
 export const canSpeak = 'speechSynthesis' in window;
 if (canSpeak) speechSynthesis.getVoices();   // 목록은 조금 늦게 준비되므로 미리 불러 둔다
-const useAi = () => ai.ready(prefs.voice);
+/** AI로 읽을 목소리. 기기에 읽어 주는 기능이 없으면(안드로이드 앱 안의 브라우저 등) 고르지 않아도 AI로 읽는다. */
+const aiVoice = () => (canSpeak || ai.isAi(prefs.voice) ? prefs.voice : ai.VOICES[0][0]);
+const useAi = () => ai.ready(aiVoice());
 /** 소리 내어 읽는다. pos(품사)는 AI 목소리가 record 같은 단어를 바르게 읽는 데 쓴다. */
 export async function speak(text, pos) {
   if (!useAi()) { basicSpeak(text); return; }
   if (canSpeak) speechSynthesis.cancel();
-  try { await ai.say(text, pos, prefs.voice); } catch (err) {
+  try { await ai.say(text, pos, aiVoice()); } catch (err) {
     if (err.message !== 'not in the pack') console.warn('AI voice', err);
     basicSpeak(text);
   }
@@ -155,10 +157,10 @@ export async function speak(text, pos) {
 let upcoming = [];
 export function prepareSpeech(words = upcoming) {
   upcoming = words;
-  if (useAi()) ai.prepare(words.map((w) => ({ text: w.word, pos: w.senses[0]?.pos })), prefs.voice);
+  if (useAi()) ai.prepare(words.map((w) => ({ text: w.word, pos: w.senses[0]?.pos })), aiVoice());
 }
 /** 마우스를 올린 단어의 소리를 먼저 만든다. */
-export const speakSoon = (w) => { if (useAi()) ai.soon(w.word, w.senses[0]?.pos, prefs.voice); };
+export const speakSoon = (w) => { if (useAi()) ai.soon(w.word, w.senses[0]?.pos, aiVoice()); };
 setTimeout(() => { if (useAi()) ai.warm(); }, 600);
 for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { if (useAi()) wake(); }, { capture: true, passive: true });
 
@@ -286,8 +288,8 @@ export function voiceSelect() {
   };
   const draw = () => {
     const all = canSpeak ? speechSynthesis.getVoices() : [];
-    const now = useAi() ? prefs.voice : pickVoice(all, prefs.voice)?.voiceURI;
-    const list = [...ai.VOICES.filter(([v]) => ai.ready(v)), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
+    const now = useAi() ? aiVoice() : pickVoice(all, prefs.voice)?.voiceURI;
+    const list = [...(now ? [] : [['', '기기 기본 목소리']]), ...ai.VOICES.filter(([v]) => ai.ready(v)), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
     el.replaceChildren(h('span', null, '발음 목소리'),
       list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); prepareSpeech(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
       ai.supported && aiRow() || '');
