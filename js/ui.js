@@ -31,6 +31,8 @@ const ICONS = {
   cross: 'M6.500 6.500l11 11M17.500 6.500l-11 11',
   down: 'M6 9.500l6 6 6-6',
   next: 'M9.500 6l6 6-6 6',
+  list: 'M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01',
+  grid: 'M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z',
   deck: 'M7 4.500h9a2 2 0 012 2v11a2 2 0 01-2 2H7a1 1 0 01-1-1v-13a1 1 0 011-1zM9.500 4.500v15',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
   eye: 'M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600z',
@@ -327,14 +329,14 @@ export function lengthClass(word) {
 }
 
 export function segment(label, value, options, onpick) {
-  const buttons = options.map(([v, text]) => h('button', {
+  const buttons = options.map(([v, text, sign]) => h('button', {
     type: 'button', 'aria-pressed': String(v === value),
     onclick: (e) => {
       for (const b of buttons) b.setAttribute('aria-pressed', String(b === e.currentTarget));
       place();
       onpick(v);
     },
-  }, text));
+  }, sign && icon(sign), text));
   const el = h('div', { class: 'segment', role: 'group', 'aria-label': label }, buttons);
   const place = thumb(el, label, '[aria-pressed="true"]');
   return el;

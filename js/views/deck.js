@@ -104,36 +104,34 @@ export function deckView(id) {
     return el;
   }
 
-  // ── 학습 방법 ── 구간마다 암기, 리콜, 스펠을 나란히 두고 끝낸 만큼 칸을 채운다.
+  // ── 구간별 학습 ── 맨 위는 전체, 그 아래는 구간마다 암기, 리콜, 스펠. 끝낸 만큼 칸을 채운다.
   const last = store.tests(id)[0];
-  const modes = h('nav', { class: 'modes', 'aria-label': '학습 방법' });
+  const steps = h('nav', { class: 'steps', 'aria-label': '구간별 학습' });
   /** 한 단계를 여는 단추. at이 없으면 지금 보는 범위 전체를 한다. */
   function stageButton(k, some, at, cls = '') {
     const p = passedPercent(some, k + 1);
-    return h('a', { class: `fill ${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#/d/${id}/learn/${k + 1}${at ? `/${at}` : ''}`, 'aria-label': `${at ? `${at}구간` : scopeOf(d) || '전체'} ${STAGES[k]} ${p}%` },
-      STAGES[k], at ? p === 100 && icon('check') : h('em', null, `${p}%`));
+    return h('a', { class: `${at ? 'fill' : 'sum'} ${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#/d/${id}/learn/${k + 1}${at ? `/${at}` : ''}`, 'aria-label': `${at ? `${at}구간` : scopeOf(d) || '전체'} ${STAGES[k]} ${p}%` },
+      at ? [STAGES[k], p === 100 && icon('check')] : [h('em', null, p, h('small', null, '%')), h('span', null, STAGES[k])]);
   }
   let allRows = false;
-  function drawModes() {
+  function drawSteps() {
     const usable = words.filter((w) => w.senses.length);
     const list = sections(usable, sectionSize());
     const row = (name, some, at) => h('div', { class: `step-row ${at ? '' : 'all'}` }, h('b', null, name), STAGES.map((_, k) => stageButton(k, some, at)));
+    steps.classList.toggle('long', usable.length > 99);   // 101~110처럼 구간 이름이 길다
     const shown = allRows || list.length <= FEW_ROWS + 1 ? list : list.slice(0, FEW_ROWS);
-    modes.replaceChildren(
-      h('a', { href: `#/d/${id}/cards` }, h('b', null, '플래시카드'), h('span', null, '넘기며 훑어보기')),
-      h('div', { class: 'steps' }, row(scopeOf(d) || '전체', usable),
-        list.length > 1 && shown.map((s, i) => row(`${s.from}~${s.to}`, s.words, i + 1)),
-        shown.length < list.length && h('button', { class: 'btn small', type: 'button', onclick: () => { allRows = true; drawModes(); rise([...modes.querySelectorAll('.step-row')].slice(FEW_ROWS + 1)); } }, `${list.length - shown.length}개 구간 더 보기`)),
-      h('a', { href: `#/d/${id}/test` }, h('b', null, '간단 테스트'), h('span', null, last ? `최근 ${last.right}/${last.total}` : '점수 확인하기')));
+    steps.replaceChildren(...[row(scopeOf(d) || '전체', usable),
+      ...(list.length > 1 ? shown.map((s, i) => row(`${s.from}~${s.to}`, s.words, i + 1)) : []),
+      shown.length < list.length && h('button', { class: 'more', type: 'button', onclick: () => { allRows = true; drawSteps(); rise([...steps.children].slice(FEW_ROWS + 1)); } }, `${list.length - shown.length}개 구간 더 보기`, icon('down'))].filter(Boolean));
   }
-  drawModes();
+  drawSteps();
   const main = h('div', { class: 'deck-body' });
   const listControls = () => [
     segment('보기', view.detail, [['full', '자세히'], ['brief', '단어와 뜻만']], (v) => { view.detail = v; redrawList(); }),
     segment('가리기', view.cover, [['none', '모두 보기'], ['meaning', '뜻 가리기'], ['word', '단어 가리기']], (v) => { view.cover = v; redrawList(); }),
     segment('단어 거르기', view.filter, [['all', '전체'], ['star', '북마크'], ['wrong', '틀린 단어']], (v) => { view.filter = v; redrawList(); })];
   const redrawParts = () => { drawParts(); rise(parts.querySelectorAll('.part.open li'), { step: 18 }); };
-  const resize = () => { drawParts(); drawModes(); rise(parts.children); fillUp(modes); fillUp(parts); };
+  const resize = () => { drawParts(); drawSteps(); rise(parts.children); fillUp(steps); fillUp(parts); };
   const listTools = h('div', { class: 'filters pc-only' }, listControls(), eyeToggle('listKo', '예문 해석', drawList));
   const cardTools = h('div', { class: 'filters pc-only' }, sizeSelect(resize), eyeToggle('cardKo', '뜻', redrawParts));
   // 폰에서는 고르는 것들을 아래에서 올라오는 창 하나에 모은다.
@@ -157,6 +155,14 @@ export function deckView(id) {
   }
   drawBody();
   prepareSpeech(words);
+  // 목록과 카드는 화면을 통째로 바꾸는 것이라 거르는 단추들과 떼어 탭으로 둔다.
+  const tabs = segment('보여 주는 방식', prefs.deck, [['list', '목록', 'list'], ['cards', '구간별 카드', 'grid']], (v) => {
+    setPref('deck', v);
+    drawBody();
+    rise((v === 'cards' ? parts : list).children);
+    fillUp(parts, 120);
+  });
+  tabs.className = 'view-tabs';
 
   return h('div', null,
     topbar(editableTitle(d.name, '단어장 이름', (name) => { store.updateDeck(id, { name }); toast('단어장 이름을 바꿨어요.'); refresh(); }), store.folderOf(d) ? `/f/${d.folder}` : '/', h('button', { class: 'text-btn', type: 'button', onclick: () => manageDeck(store.deck(id)) }, '관리'),
@@ -164,20 +170,13 @@ export function deckView(id) {
     h('main', { class: 'page deck' },
       h('aside', { class: 'deck-side' },
         groups.length > 1 && rangePicker(d, groups),
+        steps,
         h('nav', { class: 'quick', 'aria-label': '바로 가기' },
-          [['cards', 'deck', '플래시카드'], ['test', 'check', '간단 테스트'], ['print/book', 'print', '단어장 인쇄'], ['print/exam', 'edit', '시험지']].map(([to, sign, name]) => h('a', { href: `#/d/${id}/${to}` }, h('i', null, icon(sign)), name))),
-        modes,
-        h('div', { class: 'prints' },
-          h('a', { class: 'btn', href: `#/d/${id}/print/book` }, icon('print'), '단어장 인쇄'),
-          h('a', { class: 'btn', href: `#/d/${id}/print/exam` }, icon('print'), '시험지 만들기'))),
+          [['cards', 'deck', '플래시카드'], ['test', 'check', '간단 테스트', last && `최근 ${last.right}/${last.total}`], ['print/book', 'print', '단어장 인쇄'], ['print/exam', 'edit', '시험지']].map(([to, sign, name, note]) => h('a', { href: `#/d/${id}/${to}` },
+            h('i', null, icon(sign)), h('b', null, name), note && h('small', { class: 'pc-only' }, note), icon('next'))))),
       h('section', { class: 'deck-main' },
-        h('div', { class: 'filters bar' },
-          segment('보여 주는 방식', prefs.deck, [['list', '목록'], ['cards', '구간별 카드']], (v) => {
-            setPref('deck', v);
-            drawBody();
-            rise((v === 'cards' ? parts : list).children);
-            fillUp(parts, 120);
-          }), viewBtn, listTools, cardTools),
+        h('div', { class: 'view-bar' }, tabs, viewBtn),
+        listTools, cardTools,
         main,
         h('a', { class: 'btn add', href: `#/d/${id}/edit/new` }, icon('plus'), '단어 추가'))));
 }
@@ -234,14 +233,14 @@ export function editView(id, wordId) {
       go(`/d/${id}`);
     },
   },
-  h('div', { class: 'pair three' }, field('word', '단어', w.word, { required: true }), field('group', 'Day·단원', w.group), field('level', '중요도', formatLevel(w.level))),
+  h('div', { class: 'pair three full' }, field('word', '단어', w.word, { required: true }), field('group', 'Day·단원', w.group), field('level', '중요도', formatLevel(w.level))),
   field('senses', '품사 및 뜻', formatSenses(w), { rows: '3', required: true, hint: '뜻이 여러 개면 줄을 바꿔 1, 2, 3 번호를 붙이세요.' }),
   h('div', { class: 'pair' },
     field('syn', '유의어', formatRelated(w, 'syn'), { rows: '2', hint: '뜻마다 다르면 줄마다 [1], [2]를 붙이세요.' }),
     field('ant', '반의어', formatRelated(w, 'ant'), { rows: '2' })),
   field('ex', '예문', formatExamples(w), { rows: '4', hint: '한 줄에 한 문장씩 쓰세요.' }),
   field('exKo', '예문 해석', formatExamplesKo(w), { rows: '4', hint: '예문과 줄 순서를 맞추세요.' }),
-  h('div', { class: 'pair' }, field('derived', '파생어·참고어', w.derived, { rows: '2' }), field('origin', '어원', w.origin, { rows: '2' })),
+  h('div', { class: 'pair full' }, field('derived', '파생어·참고어', w.derived, { rows: '2' }), field('origin', '어원', w.origin, { rows: '2' })),
   h('div', { class: 'row' }, h('button', { class: 'btn primary' }, '저장'),
     w.id && h('button', {
       class: 'btn', type: 'button', onclick: async () => {

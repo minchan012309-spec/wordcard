@@ -104,7 +104,7 @@ function exampleOf(w, make) {
 const meanings = (w) => bySense(w).senses.map((s, _, all) => h('p', { class: 'meaning' }, all.length > 1 && h('i', { class: 'sense-no' }, s.n), posMark(s.pos), h('span', { class: 'ko' }, unbroken(s.ko))));
 /** 뜻을 보고 영어를 쓰는 문제. 뜻이 여러 줄이어도 읽기 좋게 왼쪽으로 맞춘다. */
 const byMeaning = (w) => h('div', { class: 'prompt' }, meanings(w), exampleOf(w, () => h('span', { class: 'blank' })));
-const wordList = (rows) => h('ol', { class: 'result-list' }, rows.map(({ w, note, bad }) => h('li', { class: bad ? 'bad' : '' },
+const wordList = (rows) => h('ol', { class: 'result-list' }, rows.map(({ w, note, bad, below }) => h('li', { class: `${bad ? 'bad' : ''} ${below ? 'below' : ''}` },
   h('b', null, w.word), h('span', null, briefMeaning(w)), note && h('small', null, note))));
 
 /** 가려 둔 뜻. 누르면 모두 보인다. */
@@ -522,7 +522,7 @@ export function testView(id) {
       b.show({
         mode: 'finish',
         question: [!wrong.length && doneMark(), h('p', { class: 's-sub' }, '테스트 결과'), h('p', { class: 's-score' }, score, ` / ${words.length}`), h('p', { class: 's-sub' }, wrong.length ? `${wrong.length}단어를 틀렸어요.` : '모두 맞혔어요.')].filter(Boolean),
-        answer: wordList((wrong.length ? wrong : words.map((w) => ({ w }))).map(({ w, given }) => ({ w, bad: wrong.length > 0, note: wrong.length > 0 && (given ? `내 답: ${given}` : '답을 쓰지 않음') }))),
+        answer: wordList((wrong.length ? wrong : words.map((w) => ({ w }))).map(({ w, given }) => ({ w, bad: wrong.length > 0, below: true, note: wrong.length > 0 && (given ? `내 답: ${given}` : '답을 쓰지 않음') }))),
         actions: [button('다시 테스트', setup), wrong.length > 0 && button('틀린 단어 학습', () => {
           wrongOnly = { id, ids: wrong.map((x) => x.w.id) };
           store.resetStages(id, wrongOnly.ids);

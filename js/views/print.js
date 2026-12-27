@@ -159,7 +159,7 @@ const focusTitle = () => { const el = document.getElementById('print-title'); el
 // 제목 옆에 범위를 파란색으로 붙인다. 제목에 이미 범위가 적혀 있으면 되풀이하지 않는다.
 const plain = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 const paperTitle = (title, range) => h('h1', { class: 'edit-title', title: '제목 고치기', onclick: focusTitle }, title,
-  range && !plain(title).includes(plain(range)) && h('span', { class: 'p-range' }, ` ${range}`));
+  range && !plain(title).includes(plain(range)) && [' ', h('span', { class: 'p-range' }, range)]);
 const two = (n) => String(n).padStart(2, '0');
 
 const paper = ({ font, o }, cls, ...content) => h('section', { class: `paper ${cls}`, style: `--print-font:"${font}";--fs:${o.size}pt` }, content);
