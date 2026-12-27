@@ -4,10 +4,10 @@
 import { chime } from '../audio.js';
 import { h, icon, speak, prefs, senseList } from '../ui.js';
 import { rise, shake, pop } from '../motion.js';
-import { checkSpelling, gradeMeaning, gradeWords, makeChoices, makeParts, makeRelated, meaningParts } from '../quiz.js';
+import { checkSpelling, gradeMeaning, gradeWords, makeBlanks, makeChoices, makeParts, makeRelated, meaningParts } from '../quiz.js';
 import { firstLetters } from '../exam.js';
 import { briefMeaning } from '../word.js';
-import { headwordPattern } from '../importer.js';
+import { formIn } from '../course.js';
 import { button, onButton, settled, bigWord, byMeaning, exampleOf, sentence, blank, inBold, meaning, meanings, posOf, pron } from './board.js';
 
 const SIDE = { syn: '유의어', ant: '반의어' };
@@ -34,8 +34,10 @@ const KINDS = {
   word: (w, _, pool) => ({ look: byMeaning(w, false), hidden: true, ...wordChoices(w, pool) }),
   spell: (w) => ({ look: byMeaning(w), hidden: true, answers: [w.word] }),
   listen: (w) => ({ look: h('div', { class: 'listen' }, h('button', { type: 'button', 'aria-label': '다시 듣기' }, icon('sound')), h('p', null, '들리는 단어를 쓰세요')), hidden: true, answers: [w.word] }),
-  blank: (w, { ex }, pool) => ({ ...inSentence(w, ex), ...wordChoices(w, pool) }),
-  blankw: (w, { ex }) => ({ ...inSentence(w, ex), answers: [headwordPattern(w.word).exec(ex.en)[0], w.word] }),
+  blank: (w, { ex }, pool) => ({ ...inSentence(w, ex), english: true,
+    options: makeBlanks(w, formIn(w, ex), (w.senses.find((s) => s.n === ex.n) || w.senses[0]).pos, pool).map((o) => ({ ...o, note: briefMeaning(o.word) })) }),
+  // 원형을 쓴 것은 단어를 떠올린 것이라 틀린 것으로 치지 않고, 문장에 맞게 고쳐 쓰게 한다.
+  blankw: (w, { ex }) => ({ ...inSentence(w, ex), answers: [formIn(w, ex)], near: (text) => checkSpelling(w.word, text) && '맞는 단어예요. 문장에 맞는 모양으로 바꿔 쓰세요.' }),
   rel: (w, item, pool) => ({ ...relatedTo(w, item), options: makeRelated(w, item, pool) }),
   relw: (w, item) => ({ ...relatedTo(w, item), slots: item.words, first: true, grade: (text) => gradeWords(item.words, text),
     // 같은 단어의 다른 뜻에 딸린 유의어를 쓴 것은 틀린 것으로 치지 않는다.
@@ -141,6 +143,9 @@ export function ask(b, { kind, w, item = {} }, { pool, learn, quiet, onanswer, o
     next = b.next(proceed, ok ? more : null);
   }
 
+  /** 채점하지 않고 다시 쓰게 한다. */
+  const again = (box, message) => { box.tip.textContent = message; shake(box.input); box.input.focus(); box.input.select(); };
+
   // ── 영어 한 단어 쓰기 ──
   function write() {
     const [answer] = q.answers;
@@ -157,6 +162,7 @@ export function ask(b, { kind, w, item = {} }, { pool, learn, quiet, onanswer, o
     const submit = (text) => {
       const ok = q.answers.some((a) => checkSpelling(a, text));
       if (missed) { if (ok) proceed(); else trace(text); return; }
+      if (!ok && !quiet && text && q.near?.(text)) { again(box, q.near(text)); return; }
       const hinted = ok && !!hint?.used();
       const note = settle(ok, text ? [{ text, ok }] : [], hinted);
       if (note === null) return;
@@ -193,8 +199,8 @@ export function ask(b, { kind, w, item = {} }, { pool, learn, quiet, onanswer, o
       const got = q.grade(text);
       const fresh = got.slots.flatMap((s, i) => (s.done && !slots[i].done ? [i] : []));
       if (quiet) { settle(got.ok, [{ text, ok: got.ok }]); return; }
-      if (got.wrong.length === 1 && got.wrong[0] === text.trim() && q.near?.(text)) { again(q.near(text)); return; }
-      if (!fresh.length && !got.wrong.length) { again('이미 썼어요. 다른 것을 쓰세요.'); return; }
+      if (got.wrong.length === 1 && got.wrong[0] === text.trim() && q.near?.(text)) { again(box, q.near(text)); return; }
+      if (!fresh.length && !got.wrong.length) { again(box, '이미 썼어요. 다른 것을 쓰세요.'); return; }
       for (const i of fresh) { slots[i] = got.slots[i]; put(i, 'done'); given.push({ text: slots[i].text, ok: true }); }
       if (got.wrong.length) { given.push(...got.wrong.map((t) => ({ text: t, ok: false }))); box.input.value = got.wrong.join(', '); end(false); return; }
       if (slots.every((s) => s.done)) { end(true); return; }
@@ -202,7 +208,6 @@ export function ask(b, { kind, w, item = {} }, { pool, learn, quiet, onanswer, o
       box.clear();
       tell();
     };
-    const again = (message) => { box.tip.textContent = message; shake(box.input); box.input.focus(); box.input.select(); };
     const end = (ok) => {
       if (settle(ok, given) === null) return;
       ring(ok);

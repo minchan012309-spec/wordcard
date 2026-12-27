@@ -3,7 +3,7 @@ import * as store from '../store.js';
 import { briefMeaning } from '../word.js';
 import { groupsOf, scopeOf, setScope, sections, sectionName, sectionSize, shortRange } from '../scope.js';
 import { dayOf, weekOf, streakOf } from '../review.js';
-import { STAGES, SUBJECTS, wordsFor, learnPath } from '../course.js';
+import { stagesOf, SUBJECTS, wordsFor, learnPath } from '../course.js';
 import { slide, rise } from '../motion.js';
 import { sampleName, sampleWords } from '../sample.js';
 import { deckItems, folderItems } from './manage.js';
@@ -77,7 +77,7 @@ function goOn() {
   };
   return h('section', { class: 'card go-on' }, ring(percentOf(d)),
     h('div', null, h('h2', null, h('a', { href: `#/d/${d.id}` }, d.name)),
-      h('p', null, stage ? [step.group, step.name, step.what !== 's' && SUBJECTS[step.what].name, STAGES[stage - 1]].filter(Boolean).join(' ') : '3단계를 모두 끝냈어요')),
+      h('p', null, stage ? [step.group, step.name, step.what !== 's' && SUBJECTS[step.what].name, stagesOf(step.what)[stage - 1]].filter(Boolean).join(' ') : '3단계를 모두 끝냈어요')),
     h('button', { class: 'btn primary', type: 'button', onclick: open }, !stage ? '테스트' : step.at ? '이어서 하기' : '시작하기'));
 }
 function again() {

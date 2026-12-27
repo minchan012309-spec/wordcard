@@ -5,7 +5,7 @@ import * as store from '../store.js';
 import { shuffle, dealQuestions, relationsOf } from '../quiz.js';
 import { briefMeaning } from '../word.js';
 import { scopedWords, scopeOf } from '../scope.js';
-import { usedIn } from '../course.js';
+import { usedIn, formIn } from '../course.js';
 import { missing } from './deck.js';
 import { ask } from './ask.js';
 import { learnWrong } from './learn.js';
@@ -125,7 +125,7 @@ export function testView(id) {
       b.progress(0, 0);
       const score = h('b', null, right);
       const mine = (given) => (given.length ? ['내 답: ', given.flatMap((g, k) => [k > 0 && ', ', g.ok ? g.text : h('s', null, g.text)])] : '답을 쓰지 않음');
-      const answer = ({ w, item }) => (item.words ? `${item.side === 'syn' ? '유의어' : '반의어'} ${item.words.join(', ')}` : briefMeaning(w));
+      const answer = ({ w, item }) => (item.words ? `${item.side === 'syn' ? '유의어' : '반의어'} ${item.words.join(', ')}` : item.ex ? `${formIn(w, item.ex)}: ${briefMeaning(w)}` : briefMeaning(w));
       const only = (test) => missed.every((q) => test(q.item));
       b.show({
         mode: 'finish',

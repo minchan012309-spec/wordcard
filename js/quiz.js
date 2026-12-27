@@ -1,5 +1,6 @@
 // 문제 만들기와 채점. 순수 함수만 둔다.
 import { briefMeaning, bySense, splitTop } from './word.js';
+import { shapeOf, reshape } from './inflect.js';
 
 export function shuffle(list, random = Math.random) {
   const a = [...list];
@@ -202,6 +203,18 @@ export function makeChoices(target, pool, size = 4, random = Math.random) {
     wrong.push(w);
   }
   return shuffle([target, ...wrong], random);
+}
+
+/**
+ * 예문 빈칸의 보기. 정답은 문장에 들어간 모양(form)이고, 오답도 같은 모양으로 바꿔서 모양만 보고 찍지 못하게 한다.
+ * @param pos 이 예문에서 쓰인 품사
+ */
+export function makeBlanks(target, form, pos, pool, random = Math.random) {
+  const shape = shapeOf(target.word, form);
+  const fits = (w) => w.senses.some((s) => s.pos === pos);
+  const same = makeChoices(target, pool.filter(fits), 4, random);
+  const words = same.length === 4 ? same : makeChoices(target, pool, 4, random);
+  return words.map((w) => ({ text: w === target ? form : fits(w) ? reshape(w.word, shape) : w.word, right: w === target, word: w }));
 }
 
 /** 테스트 출제 순서: random 랜덤, order 단어장 순서, star 북마크한 단어 먼저 */

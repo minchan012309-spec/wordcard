@@ -815,8 +815,6 @@ select.place { flex: none; width: auto; min-height: 40px; padding: 4px 24px 4px 
 .rel small { margin-left: 7px; color: var(--soft); font-size: calc(.98rem * var(--z-mean)); font-weight: 500; letter-spacing: 0; }
 .covered .say { pointer-events: none; }
 /* 예문 암기: 해석과 그 문장에 쓰인 뜻 */
-.told { display: grid; gap: 18px; }
-.told > p { font-size: calc(1.3rem * var(--z-ex)); line-height: 1.55; }
 .told > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: calc(1.08rem * var(--z-mean)); }
 .told b { color: var(--blue); }
 :is(.no-ko .ex-ko, .no-gko .gap-ko) { cursor: pointer; }
@@ -1163,8 +1161,6 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .rel > span { gap: 6px 32px; font-size: calc(2.4rem * var(--z-word)); }
   .rel i { font-size: 1.15rem; }
   .rel small { font-size: calc(1.3rem * var(--z-mean)); }
-  .told { gap: 26px; }
-  .told > p { font-size: calc(1.9rem * var(--z-ex)); }
   .told > div { font-size: calc(1.4rem * var(--z-mean)); }
   .loop { font-size: 1rem; }
   .missed .s-word { --most: 5rem; }

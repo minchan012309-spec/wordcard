@@ -3,7 +3,7 @@ import { rise, flip, fillUp, play } from '../motion.js';
 import * as store from '../store.js';
 import { isWrong } from '../review.js';
 import { groupsOf, scopeOf, setScope, scopedWords, sections, sectionName, sectionSize, setSectionSize, goal } from '../scope.js';
-import { STAGES, SUBJECTS, wordsFor, subjectsIn, learnPath } from '../course.js';
+import { stagesOf, SUBJECTS, wordsFor, subjectsIn, learnPath } from '../course.js';
 import { deckItems, exportDeck, chooseDeck } from './manage.js';
 import { searchButton } from './search.js';
 import { settingsButton } from './settings.js';
@@ -131,12 +131,12 @@ export function deckView(id) {
     if (!due.length) return h('span');
     // 다 끝나기 전에는 100이 되지 않는다.
     const p = Math.floor((due.filter((w) => store.passed(d, w.id, `${what}${no}`)).length / due.length) * 100);
-    const name = [at ? sectionName(at) : scopeOf(d) || '전체', what !== 's' && SUBJECTS[what].name, STAGES[no - 1], `${p}%`].filter(Boolean).join(' ');
+    const name = [at ? sectionName(at) : scopeOf(d) || '전체', what !== 's' && SUBJECTS[what].name, stagesOf(what)[no - 1], `${p}%`].filter(Boolean).join(' ');
     return h('a', { class: `${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#${learnPath(id, what, no, at)}`, 'aria-label': name, title: name }, content(p));
   }
   // 구간별 카드의 단추는 끝낸 만큼 색을 채운다.
-  const stageButton = (some, at, what, no) => stageLink(some, at, what, no, 'fill btn', (p) => [STAGES[no - 1], p === 100 && icon('check')]);
-  const stageRing = (some, at, what, no) => stageLink(some, 0, what, no, 'sum', (p) => [ring(p), h('span', null, STAGES[no - 1])]);
+  const stageButton = (some, at, what, no) => stageLink(some, at, what, no, 'fill btn', (p) => [stagesOf(what)[no - 1], p === 100 && icon('check')]);
+  const stageRing = (some, at, what, no) => stageLink(some, 0, what, no, 'sum', (p) => [ring(p), h('span', null, stagesOf(what)[no - 1])]);
   const stageMark = (some, at, what, no) => stageLink(some, at, what, no, 'mark', () => h('i', null, icon('check')));
   const usable = words.filter((w) => w.senses.length);
   const subjects = subjectsIn(usable);

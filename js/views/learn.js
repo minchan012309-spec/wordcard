@@ -5,10 +5,10 @@ import { rise, thumb } from '../motion.js';
 import * as store from '../store.js';
 import { shuffle, meaningParts, LoopQueue } from '../quiz.js';
 import { scopedWords, scopeOf, sections, sectionName, sectionSize } from '../scope.js';
-import { STAGES, SUBJECTS, wordsFor, subjectsIn, learnPath } from '../course.js';
+import { stagesOf, SUBJECTS, wordsFor, subjectsIn, learnPath } from '../course.js';
 import { missing, sizeSelect } from './deck.js';
 import { ask } from './ask.js';
-import { board, button, onKey, answerKey, autoRows, knowRow, doneMark, bigWord, inBold, meaning, relatedList, sentence, wordList, rivals, nothing } from './board.js';
+import { board, button, onKey, answerKey, autoRows, knowRow, doneMark, bigWord, blank, inBold, meaning, relatedList, sentence, wordList, rivals, nothing } from './board.js';
 import { briefMeaning } from '../word.js';
 
 // 테스트에서 틀린 단어만 모아 학습할 때 쓰는 임시 구간. 주소는 /learn/1/w
@@ -68,7 +68,7 @@ export function learnView(id, stage, sectionNo) {
 
   // ── 머리글 ──
   const link = (cls, name, to, on, done) => h('a', { class: `${cls} ${done ? 'done' : ''}`, href: `#${to}`, 'aria-current': on ? 'page' : null, 'aria-label': done ? `${name}, 완료` : null }, name, done && icon('check'));
-  const tabs = h('nav', { class: 's-tabs', 'aria-label': '학습 단계' }, STAGES.map((name, i) => link('', name, path(i + 1), i + 1 === no)));
+  const tabs = h('nav', { class: 's-tabs', 'aria-label': '학습 단계' }, stagesOf(what).map((name, i) => link('', name, path(i + 1), i + 1 === no)));
   thumb(tabs, '학습 단계', '[aria-current]');
   const subjects = subjectsIn(now ? usable : wrongWords);
   const whatTabs = subjects.length > 1 && h('nav', { class: 'what-tabs', 'aria-label': '공부할 것' }, subjects.map((k) => link('', SUBJECTS[k].name, path(no, here, k), k === what)));
@@ -89,10 +89,10 @@ export function learnView(id, stage, sectionNo) {
     settings: () => [h('div', { class: 'field phone-only' }, h('span', null, '한 구간의 단어 수'), sizeSelect(() => { document.querySelector('dialog.pop')?.close(); resize(); })),
       what === 's' && knowRow(draw),
       no > 1 && autoRows(),
-      h('div', { class: 'field' }, h('span', null, '계속 반복하면'), segment('계속 반복하면', prefs.loopBy, [['one', '이 단계만'], ['all', '암기부터 스펠까지']], (v) => setPref('loopBy', v))),
+      h('div', { class: 'field' }, h('span', null, '계속 반복하면'), segment('계속 반복하면', prefs.loopBy, [['one', '이 단계만'], ['all', `암기부터 ${stagesOf(what)[2]}까지`]], (v) => setPref('loopBy', v))),
       no > 1 && toggleRow('발음 자동으로 듣기', 'sound', () => {}),
       toggleRow('맞고 틀릴 때 효과음', 'fx', () => {})],
-    eyes: what === 's' ? ['ex', 'ko'] : what === 'e' && no > 1 ? ['exKo'] : [],
+    eyes: what === 's' ? ['ex', 'ko'] : what === 'e' ? ['exKo'] : [],
     onloop: () => { if (prefs.loop && !queue.current && scope.length) { again(round + 1); draw(); } else count(); },
   });
 
@@ -144,11 +144,12 @@ export function learnView(id, stage, sectionNo) {
   /** 가려 둔 것을 펼쳐 보고 스스로 아는지 매긴다. */
   function memorize(w, item) {
     const ring = (kind) => { if (prefs.fx) chime(kind); };
-    const { question, answer, name, n = 1 } = CARDS[what](w, item);
+    const { question, answer, name, solved, n = 1 } = CARDS[what](w, item);
     const cover = h('div', { class: 'covered', onclick: () => open() }, answer);
     const open = () => {
       if (!cover.classList.contains('covered')) return;
       cover.className = 'opened';
+      if (solved) b.ask.replaceChildren(solved());
       rise(cover.querySelectorAll('.sense, .ko-line'), { y: 14, step: 60 });
       const no_ = () => { ring('wrong'); wrong(w); fail(); };
       const yes = () => { ring('right'); right(w); pass(); };
@@ -163,7 +164,7 @@ export function learnView(id, stage, sectionNo) {
     const nth = (s) => (open.length > 1 ? sectionName(s.no) : '');
     const name = !now ? '틀린 단어' : nth(now) || scopeOf(d) || (d.isSet ? d.name : '');
     /** 다른 단계로 가는 단추. s는 구간이고, 없으면 틀린 단어 */
-    const step = (s, k) => [[s && nth(s), k[0] !== what && SUBJECTS[k[0]].name, STAGES[k[1] - 1]].filter(Boolean).join(' '), learnPath(id, k[0], k[1], s ? s.no : 'w')];
+    const step = (s, k) => [[s && nth(s), k[0] !== what && SUBJECTS[k[0]].name, stagesOf(k[0])[k[1] - 1]].filter(Boolean).join(' '), learnPath(id, k[0], k[1], s ? s.no : 'w')];
     const up = no < 3 && step(now, `${what}${no + 1}`);
     /** 이 구간에서 아직 안 끝낸 첫 단계 */
     const rest = (s) => Object.keys(SUBJECTS).flatMap((k) => [1, 2, 3].map((n) => `${k}${n}`)).find((k) => wordsFor(s.all, k[0], k[1]).some((w) => !store.passed(d, w.id, k)));
@@ -181,7 +182,7 @@ export function learnView(id, stage, sectionNo) {
     buttons.at(-1).classList.add('primary');
     b.show({
       mode: 'finish',
-      question: [doneMark(), h('h2', { class: 's-title' }, [name, what !== 's' && SUBJECTS[what].name, STAGES[no - 1], '완료'].filter(Boolean).join(' ')),
+      question: [doneMark(), h('h2', { class: 's-title' }, [name, what !== 's' && SUBJECTS[what].name, stagesOf(what)[no - 1], '완료'].filter(Boolean).join(' ')),
         h('p', { class: 's-sub' }, misses.size ? `${scope.length}단어 가운데 ${misses.size}단어를 틀렸다가 다시 맞혔어요.` : `${scope.length}단어를 모두 통과했어요.`)],
       answer: wordList([...scope].sort((x, y) => (misses.get(y.id) || 0) - (misses.get(x.id) || 0)).map((w) => ({
         w, bad: misses.has(w.id), note: misses.has(w.id) && `${misses.get(w.id)}번 틀림`,
@@ -200,16 +201,19 @@ export function learnView(id, stage, sectionNo) {
 const CARDS = {
   s: (w) => ({ question: bigWord(w), answer: senseList(w), name: '뜻', n: meaningParts(w, prefs.know).length }),
   r: (w) => ({ question: bigWord(w), answer: relatedList(w), name: !w.ant.length ? '유의어' : w.syn.length ? '유반의어' : '반의어', n: w.syn.length + w.ant.length }),
+  // 빈칸에 들어갈 말을 떠올린 뒤, 채운 문장과 그 단어의 뜻을 본다.
   e: (w, { ex }) => {
-    const question = sentence(w, ex, inBold, null);
-    const listen = soundButton(ex.en);
-    if (listen) { listen.setAttribute('aria-label', '예문 듣기'); question.firstChild.append(' ', listen); }
+    const solved = () => {
+      const el = sentence(w, ex, inBold);
+      const listen = soundButton(ex.en);
+      if (listen) { listen.setAttribute('aria-label', '예문 듣기'); el.firstChild.append(' ', listen); }
+      return el;
+    };
     // 단어의 뜻은 이 예문에 쓰인 것만 보여 준다.
     const sense = w.senses.length === 1 ? w.senses[0] : w.senses.find((s) => s.n === ex.n);
     return {
-      question, name: '해석',
-      answer: h('div', { class: 'told' }, h('p', { class: 'ko-line' }, h('span', null, ex.ko || '해석이 없어요')),
-        h('div', { class: 'ko-line' }, h('b', null, w.word), sense ? meaning(sense) : h('p', { class: 'meaning' }, h('span', { class: 'ko' }, briefMeaning(w))))),
+      question: sentence(w, ex, blank), solved, name: '빈칸',
+      answer: h('div', { class: 'told' }, h('div', { class: 'ko-line' }, h('b', null, w.word), sense ? meaning(sense) : h('p', { class: 'meaning' }, h('span', { class: 'ko' }, briefMeaning(w))))),
     };
   },
 };

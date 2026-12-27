@@ -4,19 +4,26 @@
 import { headwordPattern } from './importer.js';
 import { relationsOf } from './quiz.js';
 
-export const STAGES = ['암기', '리콜', '스펠'];
+const STAGES = ['암기', '리콜', '스펠'];
+/** 예문은 빈칸에 들어갈 말을 고를지(객관식) 쓸지(주관식) 고르는 것이라 단계 이름도 그렇게 부른다. */
+export const stagesOf = (what) => (what === 'e' ? ['암기', '객관식', '주관식'] : STAGES);
 
 /** 표제어가 들어 있는 예문. 빈칸 문제는 이런 예문으로만 낼 수 있다. */
 export function usedIn(w) {
   const re = headwordPattern(w.word);
   return re ? w.ex.filter((e) => re.test(e.en)) : [];
 }
+/** 예문에 들어간 모양 그대로의 표제어 (interpret → interpreted). 문장 첫머리의 대문자는 되돌린다. */
+export function formIn(w, ex) {
+  const [form] = headwordPattern(w.word).exec(ex.en);
+  return /^[A-Z]/.test(w.word) ? form : form[0].toLowerCase() + form.slice(1);
+}
 
 /** items(단어, 단계)는 그 단어에서 나오는 문제들. 하나도 없는 단어는 그 단계에서 세지 않는다. */
 export const SUBJECTS = {
   s: { name: '단어', items: () => [{}] },
   r: { name: '유반의어', items: (w, no) => (no === 1 ? relationsOf(w).slice(0, 1) : relationsOf(w)) },
-  e: { name: '예문', items: (w, no) => (no === 1 ? w.ex : usedIn(w)).map((ex) => ({ ex })) },
+  e: { name: '예문', items: (w) => usedIn(w).map((ex) => ({ ex })) },
 };
 export const wordsFor = (words, what, no) => words.filter((w) => SUBJECTS[what].items(w, no).length);
 /** 이 단어들로 공부할 수 있는 것 */

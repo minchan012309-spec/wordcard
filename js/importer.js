@@ -1,4 +1,5 @@
 // 붙여넣은 글이나 엑셀 시트를 단어 목록으로 바꾼다. 순수 함수만 둔다.
+import { irregularForms } from './inflect.js';
 import { clean, emptyWord, isPos, parsePos, parseSenses, parseRelated, parseExamples, parseLevel } from './word.js';
 
 /** 양식·내보내기·AI 프롬프트가 모두 이 열 이름과 순서를 쓴다. */
@@ -378,7 +379,7 @@ function mergeRow(prev, part, keepNumber = false) {
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** 예문에서 표제어가 쓰인 부분을 찾는 정규식. 규칙 변화(-s, -ed, -ing 등)까지 찾는다. */
+/** 예문에서 표제어가 쓰인 부분을 찾는 정규식. 규칙 변화(-s, -ed, -ing 등)와 불규칙 동사의 변화(took, taken)까지 찾는다. */
 export function headwordPattern(word) {
   const core = word.replace(/\([^)]*\)/g, ' ').replace(/[~…]|\.\.\./g, ' ').trim().split(/\s+/);
   if (!core[0]) return null;
@@ -388,7 +389,7 @@ export function headwordPattern(word) {
     if (/e$/i.test(w)) forms.push(`${escapeRe(w.slice(0, -1))}(?:ing|y|able)`);
     if (/[^aeiou]y$/i.test(w)) forms.push(`${escapeRe(w.slice(0, -1))}(?:ies|ied|ier|iest|ily)`);
     if (/[aeiou][bdglmnprt]$/i.test(w)) forms.push(`${e}${escapeRe(w.at(-1))}(?:ed|ing|er|est)`);
-    return `(?:${forms.join('|')})`;
+    return `(?:${[...forms, ...irregularForms(w)].join('|')})`;
   };
   return new RegExp(`(?<![A-Za-z])${core.map(inflect).join('\\s+')}(?![A-Za-z])`, 'i');
 }
