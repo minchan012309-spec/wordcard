@@ -105,7 +105,8 @@ export function enter(root, from) {
   for (const bar of root.querySelectorAll('.done-bar b')) play(bar, [{ transform: 'scaleX(0)' }, { transform: 'none' }], { ms: 700, delay: 160 });
   fillUp(root, 160);
 }
-/** 끝낸 만큼 칸에 색이 차오른다. */
+/** 끝낸 만큼 칸에 색이 차오르고 원그래프가 돈다. */
 export function fillUp(root, delay = 0) {
   for (const box of root.querySelectorAll('.fill')) play(box, [{ width: '0%' }, { width: box.style.getPropertyValue('--p') }], { ms: 800, delay, pseudo: '::before' });
+  for (const arc of root.querySelectorAll('.ring .on')) play(arc, [{ strokeDasharray: '0 100' }, { strokeDasharray: arc.getAttribute('stroke-dasharray') }], { ms: 900, delay });
 }

@@ -1,4 +1,4 @@
-// 플래시카드, 3단계 반복 학습, 간단 테스트
+// 플래시카드, 3단계 반복 학습, 테스트
 //
 // 위에서부터 진행 줄, 문제, 답, 화면 아래에 떠 있는 단추 순서다.
 import { chime } from '../audio.js';
@@ -285,7 +285,7 @@ export function learnView(id, stageNo, sectionNo) {
       answer: wordList([...scope].sort((x, y) => (misses.get(y.id) || 0) - (misses.get(x.id) || 0)).map((w) => ({ w, bad: misses.has(w.id), note: misses.has(w.id) && `${misses.get(w.id)}번 틀림` }))),
       actions: [button('이 구간 처음부터', again), nextSection,
         no < 3 ? button(`이 구간 ${STAGE_NAMES[no]}`, () => go(`/d/${id}/learn/${no + 1}/${here}`), 'primary')
-          : !next && button('간단 테스트', () => go(`/d/${id}/test`), 'primary')],
+          : !next && button('테스트', () => go(`/d/${id}/test`), 'primary')],
     });
   }
 
@@ -301,7 +301,8 @@ export function learnView(id, stageNo, sectionNo) {
     keys = (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && !onButton(e)) { e.preventDefault(); open(); } };
   }
 
-  const pickable = (i, onclick, text) => h('button', { type: 'button', class: 'choice', onclick }, h('kbd', null, i + 1), h('span', null, text));
+  // '다음'을 누르려는 순간에 화면이 저절로 넘어가면 새 문제의 보기가 눌린다. 막 넘어온 직후의 손가락은 받지 않는다.
+  const pickable = (i, onclick, text) => { const born = performance.now(); return h('button', { type: 'button', class: 'choice', onclick: (e) => { if (!e.detail || performance.now() - born > 260) onclick(); } }, h('kbd', null, i + 1), h('span', null, text)); };
   const picking = (w, buttons, note) => ({
     question: [bigWord(w.word), exampleOf(w, (t) => h('b', null, t))].filter(Boolean), tool: wordTools(id, w),
     answer: [note && h('p', { class: 'hint center' }, note), h('div', { class: 'choices' }, buttons)],
@@ -440,7 +441,7 @@ export function learnView(id, stageNo, sectionNo) {
   return b.el;
 }
 
-// ── 간단 테스트 ────────────────────────────────────────────
+// ── 테스트 ──────────────────────────────────────────────────
 
 const TEST_KEY = 'wordcard:test';
 const testOptions = { type: 'choice', count: 20, order: 'random' };
@@ -454,7 +455,7 @@ export function testView(id) {
   const isStarred = (w) => store.wordProgress(id, w.id).star;
   let count = 0;
   let keys = null;
-  const b = board(id, h('h1', null, '간단 테스트'));
+  const b = board(id, h('h1', null, '테스트'));
 
   function setup() {
     keys = null;

@@ -89,7 +89,7 @@ export function deckView(id) {
     }, h('b', null, `${i + 1}구간`), h('span', null, `${from}~${to}번`), icon('down'));
     const el = h('section', { class: `part ${open.has(i) ? 'open' : ''}` },
       h('header', null, starAll, fold,
-        h('nav', { 'aria-label': `${i + 1}구간 학습` }, STAGES.map((_, k) => stageButton(k, some, i + 1, 'btn')))),
+        h('nav', { 'aria-label': `${i + 1}구간 학습` }, STAGES.map((_, k) => stageButton(k, some, i + 1)))),
       h('div', { class: 'part-body' }, cards));
     return el;
   }
@@ -104,20 +104,24 @@ export function deckView(id) {
     return el;
   }
 
-  // ── 구간별 학습 ── 맨 위는 전체, 그 아래는 구간마다 암기, 리콜, 스펠. 끝낸 만큼 칸을 채운다.
+  // ── 구간별 학습 ── 맨 위 원그래프는 지금 보는 범위 전체, 그 아래는 구간마다 했는지 안 했는지만 보인다.
   const last = store.tests(id)[0];
   const steps = h('nav', { class: 'steps', 'aria-label': '구간별 학습' });
-  /** 한 단계를 여는 단추. at이 없으면 지금 보는 범위 전체를 한다. */
-  function stageButton(k, some, at, cls = '') {
+  /** 한 단계를 여는 링크. at이 없으면 지금 보는 범위 전체를 한다. */
+  function stageLink(k, some, at, cls, content) {
     const p = passedPercent(some, k + 1);
-    return h('a', { class: `${at ? 'fill' : 'sum'} ${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#/d/${id}/learn/${k + 1}${at ? `/${at}` : ''}`, 'aria-label': `${at ? `${at}구간` : scopeOf(d) || '전체'} ${STAGES[k]} ${p}%` },
-      at ? [STAGES[k], p === 100 && icon('check')] : [h('em', null, p, h('small', null, '%')), h('span', null, STAGES[k])]);
+    const name = `${at ? `${at}구간` : scopeOf(d) || '전체'} ${STAGES[k]} ${p}%`;
+    return h('a', { class: `${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#/d/${id}/learn/${k + 1}${at ? `/${at}` : ''}`, 'aria-label': name, title: name }, content(p));
   }
+  // 구간별 카드의 단추는 끝낸 만큼 색을 채운다.
+  const stageButton = (k, some, at) => stageLink(k, some, at, 'fill btn', (p) => [STAGES[k], p === 100 && icon('check')]);
+  const stageRing = (k, some) => stageLink(k, some, 0, 'sum', (p) => [ring(p, h('em', null, p, h('small', null, '%'))), h('span', null, STAGES[k])]);
+  const stageMark = (k, some, at) => stageLink(k, some, at, 'mark', () => h('i', null, icon('check')));
   let allRows = false;
   function drawSteps() {
     const usable = words.filter((w) => w.senses.length);
     const list = sections(usable, sectionSize());
-    const row = (name, some, at) => h('div', { class: `step-row ${at ? '' : 'all'}` }, h('b', null, name), STAGES.map((_, k) => stageButton(k, some, at)));
+    const row = (name, some, at) => h('div', { class: `step-row ${at ? '' : 'all'}` }, h('b', null, name), STAGES.map((_, k) => (at ? stageMark : stageRing)(k, some, at)));
     steps.classList.toggle('long', usable.length > 99);   // 101~110처럼 구간 이름이 길다
     const shown = allRows || list.length <= FEW_ROWS + 1 ? list : list.slice(0, FEW_ROWS);
     steps.replaceChildren(...[row(scopeOf(d) || '전체', usable),
@@ -172,8 +176,8 @@ export function deckView(id) {
         groups.length > 1 && rangePicker(d, groups),
         steps,
         h('nav', { class: 'quick', 'aria-label': '바로 가기' },
-          [['cards', 'deck', '플래시카드'], ['test', 'check', '간단 테스트', last && `최근 ${last.right}/${last.total}`], ['print/book', 'print', '단어장 인쇄'], ['print/exam', 'edit', '시험지']].map(([to, sign, name, note]) => h('a', { href: `#/d/${id}/${to}` },
-            h('i', null, icon(sign)), h('b', null, name), note && h('small', { class: 'pc-only' }, note), icon('next'))))),
+          [['cards', 'deck', '플래시카드'], ['test', 'check', '테스트', last && `최근 ${last.right}/${last.total}`], ['print/book', 'print', '단어장 인쇄'], ['print/exam', 'edit', '시험지']].map(([to, sign, name, note]) => h('a', { href: `#/d/${id}/${to}` },
+            h('i', null, icon(sign)), h('b', null, name), note && h('small', { class: 'pc-only' }, note))))),
       h('section', { class: 'deck-main' },
         h('div', { class: 'view-bar' }, tabs, viewBtn),
         listTools, cardTools,
@@ -181,6 +185,14 @@ export function deckView(id) {
         h('a', { class: 'btn add', href: `#/d/${id}/edit/new` }, icon('plus'), '단어 추가'))));
 }
 deckView.live = true;
+
+/** 끝낸 만큼 도는 원그래프 */
+function ring(p, label) {
+  const el = h('span', { class: 'ring' });
+  el.innerHTML = `<svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26.5"/>${p ? `<circle class="on" cx="30" cy="30" r="26.5" pathLength="100" stroke-dasharray="${p} 100"/>` : ''}</svg>`;
+  el.append(label);
+  return el;
+}
 
 /** 한 구간의 단어 수 고르기 */
 export function sizeSelect(apply) {
