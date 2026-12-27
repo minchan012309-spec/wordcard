@@ -85,7 +85,7 @@ async function removeDeck(d) {
   /^#\/($|f\/)/.test(location.hash) ? refresh() : go('/');
 }
 async function resetDeck(d) {
-  if (!await ask('암기, 리콜, 스펠 진도를 처음으로 되돌릴까요? 북마크와 테스트 점수는 남아요.', '되돌리기')) return;
+  if (!await ask('학습 진도를 모두 처음으로 되돌릴까요? 북마크와 테스트 점수는 남아요.', '되돌리기')) return;
   store.resetStages(d.id, d.words.map((w) => w.id));
   refresh();
 }

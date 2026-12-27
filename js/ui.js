@@ -42,6 +42,7 @@ const ICONS = {
   search: 'M11 4.500a6.500 6.500 0 110 13 6.500 6.500 0 010-13zM15.700 15.700L20 20',
   replay: 'M5 12a7 7 0 107-7c-2.400 0-4.300 1.100-5.600 2.700M6 4v4h4',
   undo: 'M8.500 6L4 10.500l4.500 4.500M4 10.500h9.800a5 5 0 010 10H10.500',
+  loop: 'M17 3.500l3 3-3 3M4 11.500v-1a4 4 0 014-4h12M7 20.500l-3-3 3-3M20 12.500v1a4 4 0 01-4 4H4',
   shuffle: 'M4 7.500h3c4 0 6 9 10 9h3M4 16.500h3c1.600 0 2.800-1.400 3.900-3.100M13.400 10.200C14.500 8.700 15.600 7.500 17 7.500h3M17.500 5l2.500 2.500L17.500 10M17.500 14l2.500 2.500-2.500 2.500',
   play: 'M8 5.500l10.500 6.500L8 18.500z',
   pause: 'M8.500 6v12M15.500 6v12',
@@ -242,8 +243,11 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
 
 // ── 보기 설정 ── 기기마다 기억한다.
 const PREFS = 'wordcard:view';
-/** ex 예문, ko 예문 해석(학습), listKo/listEx/listRel 단어장 목록의 해석, 예문, 유의어·반의어, write 스펠에서 쓸 것 */
-export const prefs = { ex: true, ko: false, listKo: true, listEx: true, listRel: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, voice: '', multi: false, need: 'one', home: 'grid', sort: 'new', theme: '', front: 'word', pace: 'normal', zWord: 1, zMean: 1, zEx: 1 };
+/**
+ * ex 예문, ko 예문 해석(학습), exKo 예문 학습의 해석, listKo/listEx/listRel 단어장 목록의 해석, 예문, 유의어·반의어, write 스펠에서 쓸 것
+ * know 뜻이 여러 개면 어디까지 알아야 맞는지('all' 모두, 'each' 번호마다, 'one' 하나만), what 마지막으로 공부한 것(단어 s, 유반의어 r, 예문 e), loop 계속 반복
+ */
+export const prefs = { ex: true, ko: false, exKo: true, listKo: true, listEx: true, listRel: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, voice: '', know: 'all', what: 's', loop: false, loopBy: 'one', home: 'grid', sort: 'new', theme: '', front: 'word', pace: 'normal', zWord: 1, zMean: 1, zEx: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
 prefs.voice = ai.RENAMED[prefs.voice] || prefs.voice;
 export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
@@ -329,10 +333,11 @@ export function voiceSelect() {
 /** 작은 창. 바깥을 누르면 닫힌다. 넓은 화면에서는 누른 단추(at) 옆에, 폰에서는 아래에서 올라온다. */
 export function popover(label, content, onclose, at) {
   const dialog = h('dialog', { class: `dialog pop ${at ? 'narrow' : ''}`, 'aria-label': label, onclose: () => { onclose?.(); dialog.remove(); }, onclick: (e) => { if (e.target === dialog) dialog.close(); } },
-    h('div', { class: 'pop-body' }, content));
+    h('div', { class: 'pop-body', tabindex: '-1', autofocus: true }, content));   // 첫 단추에 초점 테두리가 생기지 않게 창 자체에 초점을 둔다
   document.body.append(dialog);
   const spot = at?.getBoundingClientRect();
   dialog.showModal();
+  dialog.scrollTop = 0;
   if (spot && innerWidth >= 700) {
     const { offsetWidth: wide, offsetHeight: tall } = dialog;
     const below = spot.bottom + 6 + tall <= innerHeight - 12;
@@ -348,7 +353,7 @@ export function menu(label, items, at) {
 }
 export const menuButton = (label, items) => h('button', { class: 'icon-btn', type: 'button', 'aria-label': `${label} 메뉴`, onclick: (e) => { e.preventDefault(); e.stopPropagation(); menu(label, items(), e.currentTarget); } }, icon('more'));
 // 해석을 숨겼을 때는 가려진 해석을 눌러 그 문장만 볼 수 있다.
-document.addEventListener('click', (e) => { e.target.closest?.('.no-ko .ex-ko')?.classList.toggle('peek'); });
+document.addEventListener('click', (e) => { e.target.closest?.('.no-ko .ex-ko, .no-gko .gap-ko')?.classList.toggle('peek'); });
 
 /** 끝낸 만큼 도는 원그래프. 다 끝냈으면 파란 동그라미에 체크를 그린다. */
 export function ring(p, label = p === 100 ? icon('check') : h('em', null, p, h('small', null, '%'))) {

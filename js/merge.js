@@ -5,6 +5,9 @@
 //                    북마크와 칠한 표시는 학습과 별개로 비교한다.
 //                    날마다 공부한 단어 수(days)는 큰 쪽을 남긴다.
 
+/** 유반의어(r)와 예문(e)의 세 단계. 나중에 생긴 칸이라 끝낸 것만 남긴다. */
+const LATER = ['r1', 'r2', 'r3', 'e1', 'e2', 'e3'];
+
 export const emptyWordProgress = () => ({
   star: false, starAt: 0,
   s1: false, s2: false, s3: false, wrong: 0, at: 0,
@@ -26,6 +29,7 @@ export function mergeWord(a, b) {
     ...(marked.marksAt && { marks: marked.marks, marksAt: marked.marksAt }),
     star: !!star.star, starAt: star.starAt || 0,
     s1: !!study.s1, s2: !!study.s2, s3: !!study.s3,
+    ...Object.fromEntries(LATER.filter((k) => study[k]).map((k) => [k, true])),
     wrong: study.wrong || 0, at: study.at || 0,
     // 나중에 생긴 칸이라 예전 기록에는 없다. 없는 것을 채워 넣으면 모든 기록이 바뀐 것으로 보인다.
     ...(study.lv != null && { lv: study.lv, lvAt: study.lvAt || 0 }),

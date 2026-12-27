@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSpelling, checkMeaning, gradeMeaning, makeParts, makeChoices, pickQuestions, LoopQueue } from '../js/quiz.js';
+import { readFileSync } from 'node:fs';
+import { checkSpelling, checkMeaning, gradeMeaning, meaningParts, makeParts, makeChoices, pickQuestions, dealQuestions, LoopQueue } from '../js/quiz.js';
 import { sections } from '../js/scope.js';
 import { goodVoices, pickVoice } from '../js/voice.js';
 import { applyMark, pieces, moveMarks, fieldsOf } from '../js/marks.js';
@@ -43,21 +44,26 @@ test('반복 줄: 틀린 단어는 뒤에 다시 나오고, 다 맞혀야 끝난
   assert.equal(one.current, 1);
 });
 
-test('뜻 쓰기 채점: 하나만, 번호마다, 모두', () => {
+test('뜻 쓰기 채점: 모두, 번호마다, 하나만', () => {
   const w = { senses: [{ n: 1, pos: '동', ko: '유래하다, 이끌어 내다; 추론하다 (from)' }, { n: 2, pos: '동', ko: '얻다' }] };
-  assert.ok(gradeMeaning(w, '추론').ok);
-  assert.ok(gradeMeaning(w, '유래하기').ok);
-  assert.deepEqual(gradeMeaning(w, '박탈하다').wrong, ['박탈하다']);
+  const left = (r) => r.slots.filter((x) => !x.done).map((x) => x.text);
+  // 따로 고르지 않으면 뜻을 모두 써야 맞는다
+  assert.ok(!gradeMeaning(w, '추론').ok);
+  assert.deepEqual(left(gradeMeaning(w, '유래하다, 얻다')), ['이끌어 내다', '추론하다 (from)']);
+  assert.ok(gradeMeaning(w, '얻다 유래하다 이끌어내다 추론하다').ok);
+  assert.ok(!gradeMeaning(w, '얻다 유래하다 이끌어내다 추론하다, 먹다').ok);   // 틀린 말이 섞이면 틀린다
   assert.ok(!gradeMeaning(w, '유래하다', 'each').ok);
   assert.ok(gradeMeaning(w, '얻다, 추론하다', 'each').ok);
-  assert.deepEqual(gradeMeaning(w, '유래하다, 얻다', 'all').left, ['이끌어 내다', '추론하다 (from)']);
-  assert.ok(gradeMeaning(w, '얻다 유래하다 이끌어내다 추론하다', 'all').ok);
-  const need = { senses: [{ n: 1, pos: '형', ko: '필요한' }] };
-  assert.ok(!gradeMeaning(need, '필요 없는').ok);
+  assert.ok(gradeMeaning(w, '추론', 'one').ok);
+  assert.ok(gradeMeaning(w, '유래하기', 'one').ok);
+  assert.deepEqual(gradeMeaning(w, '박탈하다', 'one').wrong, ['박탈하다']);
+  assert.ok(!gradeMeaning({ senses: [{ n: 1, pos: '형', ko: '필요한' }] }, '필요 없는').ok);
   assert.ok(!gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '늘이다' }] }, '늘리다').ok);
   assert.ok(gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '받아들이다' }] }, '받아들리다').ok);   // 낱자 하나 잘못 침
   assert.ok(!gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '들어가다' }] }, '들어오다').ok);
   assert.ok(gradeMeaning({ senses: [{ n: 1, pos: '동', ko: '약속[계약, 약혼]하다' }] }, '약속[계약, 약혼]하다').ok);
+  // 번호가 달라도 같은 뜻은 한 번만 쓴다. 글자가 없는 뜻은 묻지 않는다.
+  assert.deepEqual(meaningParts({ senses: [{ n: 1, pos: '동', ko: '충전하다' }, { n: 2, pos: '명', ko: '충전; ~' }, { n: 3, pos: '동', ko: '충전 하다' }] }), ['충전하다', '충전']);
 });
 
 test('여러 개 고르기: 뜻을 모두 쪼개 넣고 겹치는 오답은 넣지 않는다', () => {
@@ -139,6 +145,27 @@ test('테스트 순서: 랜덤, 단어장 순서, 북마크 우선', () => {
   assert.deepEqual(pickQuestions(words, 'random', 0, star).sort((a, b) => a - b), words);
 });
 
+test('테스트 유형: 고르게 섞고, 낼 수 있는 단어가 적은 유형도 빠지지 않는다', () => {
+  const words = Array.from({ length: 40 }, (_, i) => i);
+  // 유의어가 있는 단어는 네 개, 예문이 있는 단어는 열 개, 아무것도 낼 수 없는 단어가 하나
+  const fits = (w, type) => w !== 20 && ({ rel: w >= 36, blank: w % 4 === 0 }[type] ?? true);
+  const deal = (order, count, types = ['choice', 'rel']) => dealQuestions(words, { order, count, types, fits, isStarred: (w) => w === 7 });
+  const times = (got, kind) => got.filter((q) => q.kind === kind).length;
+  for (let i = 0; i < 300; i++) {
+    const got = deal('random', 10);
+    assert.equal(new Set(got.map((q) => q.w)).size, 10);
+    assert.ok(got.every((q) => fits(q.w, q.kind)));
+    assert.equal(times(got, 'rel'), 4);
+    const three = deal('random', 9, ['choice', 'word', 'blank']);
+    assert.deepEqual(['choice', 'word', 'blank'].map((k) => times(three, k)), [3, 3, 3]);
+    assert.equal(deal('random', 0, ['rel', 'blank']).length, 12);   // 겹치는 단어(36)가 어디에 쓰이든 모두 나온다
+    assert.equal(deal('star', 10)[0].w, 7);
+  }
+  assert.deepEqual(deal('order', 5).map((q) => [q.w, q.kind]), [0, 1, 2, 3, 4].map((w) => [w, 'choice']));   // 순서를 골랐으면 순서가 먼저다
+  assert.deepEqual(deal('order', 4, ['choice', 'word']).map((q) => q.kind), ['choice', 'word', 'choice', 'word']);
+  assert.equal(deal('random', 0).length, 39);
+});
+
 test('칠하기: 겹치면 바꾸고, 다른 종류는 겹치고, 같은 것을 다시 칠하면 벗긴다', () => {
   const text = 'The quick brown fox';
   const show = (marks) => pieces(text, marks, 'en0').filter((p) => p.styles.length).map((p) => `${p.text}:${p.styles.join('+')}`);
@@ -170,4 +197,11 @@ test('칠한 표시는 학습 기록, 북마크와 따로 합쳐진다', () => {
   for (const m of [mergeWord(a, b), mergeWord(b, a)]) assert.deepEqual([m.marks, m.s1, m.star], [a.marks, true, true]);
   assert.deepEqual(mergeWord(a, { ...base, marks: [], marksAt: 6 }).marks, []);
   assert.equal('marks' in mergeWord(b, base), false);
+});
+
+test('화면 스타일이 인쇄 종이에 번지지 않는다', () => {
+  // 종이에 쓰는 이름을 화면 쪽에서 홀로 쓰면 인쇄한 모양까지 바뀐다. '.todo .syn'처럼 앞을 붙이면 괜찮다.
+  const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const paper = ['syn', 'ant', 'cloze', 'rows', 'bank', 'key', 'letters', 'two', 'three', 'list', 'stack', 'rule', 'range', 'entry', 'full', 'long', 'xlong', 'wide', 'exam', 'measure', 'counts'];
+  for (const name of paper) assert.doesNotMatch(css, new RegExp(`(^|[},])\\s*\\.${name}\\s*[,{]`, 'm'), name);
 });

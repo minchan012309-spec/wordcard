@@ -143,7 +143,7 @@ const homeDeck = new Map();   // 단어 id → 원래 단어장 id
 export function gather(id) {
   const words = decks().flatMap((d) => d.words.filter((w) => IN_SET[id](wordProgress(d.id, w.id)))
     .map((w) => { homeDeck.set(w.id, d.id); return { ...w, group: d.name }; }));
-  const set = { id, name: SETS[id], words, isSet: true, passed: { s1: new Set(), s2: new Set(), s3: new Set() } };
+  const set = { id, name: SETS[id], words, isSet: true, passed: {} };   // passed는 단계 이름 → 통과한 단어 id들
   gathered.set(id, set);
   return set;
 }
@@ -279,25 +279,29 @@ export function studyDays() {
   return days;
 }
 
-/** 고른 단어의 3단계 학습을 처음부터 다시 하게 한다. 북마크와 틀린 횟수는 그대로 둔다. */
-export function resetStages(deckId, wordIds) {
+/** 고른 단어의 3단계 학습을 처음부터 다시 하게 한다. what은 되돌릴 것(단어 s, 유반의어 r, 예문 e). 북마크와 틀린 횟수는 그대로 둔다. */
+export function resetStages(deckId, wordIds, what = 'sre') {
+  const stages = [...what].flatMap((k) => [`${k}1`, `${k}2`, `${k}3`]);
   const changed = {};
   for (const id of wordIds) {
+    if (SETS[deckId]) { for (const s of stages) deck(deckId).passed[s]?.delete(id); continue; }
     const p = wordProgress(deckId, id);
-    if (SETS[deckId]) { for (const s of Object.values(deck(deckId).passed)) s.delete(id); continue; }
     const day = studyDay(p);
-    changed[id] = { ...p, s1: false, s2: false, s3: false, at: after(p.at), ...(day !== null && { day }) };
+    changed[id] = { ...p, ...Object.fromEntries(stages.filter((s) => s in p).map((s) => [s, false])), at: after(p.at), ...(day !== null && { day }) };
   }
   saveWords(deckId, changed);
 }
-/** 한 단계(1~3)를 통과했는지. 모아 보기는 원래 단어장의 단계와 따로 센다. */
-export const passed = (d, wordId, stage) => (d.isSet ? d.passed[`s${stage}`].has(wordId) : wordProgress(d.id, wordId)[`s${stage}`]);
+/** 한 단계(s1, r2, e3 …)를 통과했는지. 모아 보기는 원래 단어장의 단계와 따로 센다. */
+export const passed = (d, wordId, stage) => !!(d.isSet ? d.passed[stage]?.has(wordId) : wordProgress(d.id, wordId)[stage]);
+// 유의어·반의어나 예문 해석을 아는 것은 단어의 뜻을 아는 것과 달라서, 틀린 단어와 다시 볼 날을 정하는 데 쓰지 않는다.
+const asksWord = (stage) => /^(s.|e[23])$/.test(stage);
 export function pass(d, wordId, stage, first) {
-  if (d.isSet) d.passed[`s${stage}`].add(wordId);
-  const change = d.isSet ? {} : { [`s${stage}`]: true };
-  // 암기는 스스로 매기는 것이라 다시 볼 날을 정하는 데는 쓰지 않는다.
-  stage === 1 ? recordStudy(d.id, wordId, change) : recordAnswer(d.id, wordId, true, first, change);
+  if (d.isSet) (d.passed[stage] ||= new Set()).add(wordId);
+  const change = d.isSet ? {} : { [stage]: true };
+  // 단어 암기는 스스로 매기는 것이라 맞힌 것으로 치지 않는다.
+  asksWord(stage) && stage !== 's1' ? recordAnswer(d.id, wordId, true, first, change) : recordStudy(d.id, wordId, change);
 }
+export const miss = (d, wordId, stage) => (asksWord(stage) ? recordAnswer(d.id, wordId, false) : recordStudy(d.id, wordId));
 
 export function addTest(deckId, result) {
   const id = uid();

@@ -3,11 +3,11 @@ import { rise, flip, fillUp, play } from '../motion.js';
 import * as store from '../store.js';
 import { isWrong } from '../review.js';
 import { groupsOf, scopeOf, setScope, scopedWords, sections, sectionName, sectionSize, setSectionSize, goal } from '../scope.js';
+import { STAGES, SUBJECTS, wordsFor, subjectsIn, learnPath } from '../course.js';
 import { deckItems, exportDeck, chooseDeck } from './manage.js';
 import { searchButton } from './search.js';
 import { settingsButton } from './settings.js';
 
-const STAGES = ['암기', '리콜', '스펠'];
 const FEW_ROWS = 6;   // 학습 방법에서 처음에 보여 줄 구간 수
 // 거르기와 가리기는 단어를 고치고 돌아와도 유지한다. cover는 가릴 것: '' | 'word' | 'meaning'
 const view = { filter: 'all', cover: '' };
@@ -36,8 +36,6 @@ export function deckView(id) {
   const groups = groupsOf(d);
   const progress = (w) => store.wordProgress(id, w.id);
   const IS = { all: () => true, star: (p) => p.star, wrong: isWrong };
-  /** 이 단계를 통과한 단어의 비율. 다 끝나기 전에는 100이 되지 않는다. */
-  const passedPercent = (some, stage) => (some.length ? Math.floor((some.filter((w) => store.passed(d, w.id, stage)).length / some.length) * 100) : 0);
   const list = h('ol', { class: 'words' });
   let picked = null;   // 여러 단어를 고르는 중이면 고른 단어 id의 모음
 
@@ -110,7 +108,7 @@ export function deckView(id) {
     }, h('b', null, name), icon('down'));
     const el = h('section', { class: `part ${open.has(i) ? 'open' : ''}` },
       h('header', null, starAll, fold,
-        h('nav', { 'aria-label': `${name} 학습` }, STAGES.map((_, k) => stageButton(k, some, i + 1)))),
+        h('nav', { 'aria-label': `${name} 학습` }, [1, 2, 3].map((no) => stageButton(some, i + 1, 's', no)))),
       h('div', { class: 'part-body' }, cards));
     return el;
   }
@@ -127,26 +125,34 @@ export function deckView(id) {
 
   // ── 구간별 학습 ── 맨 위 원그래프는 지금 보는 범위 전체, 그 아래는 구간마다 했는지 안 했는지만 보인다.
   const last = store.tests(id)[0];
-  const steps = h('nav', { class: 'steps', 'aria-label': '구간별 학습' });
-  /** 한 단계를 여는 링크. at이 없으면 지금 보는 범위 전체를 한다. */
-  function stageLink(k, some, at, cls, content) {
-    const p = passedPercent(some, k + 1);
-    const name = `${at ? sectionName(at) : scopeOf(d) || '전체'} ${STAGES[k]} ${p}%`;
-    return h('a', { class: `${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#/d/${id}/learn/${k + 1}${at ? `/${at}` : ''}`, 'aria-label': name, title: name }, content(p));
+  /** 한 단계를 여는 링크. at이 없으면 지금 보는 범위 전체를 한다. what은 단어, 유반의어, 예문 가운데 무엇인지 */
+  function stageLink(some, at, what, no, cls, content) {
+    const due = wordsFor(some, what, no);
+    if (!due.length) return h('span');
+    // 다 끝나기 전에는 100이 되지 않는다.
+    const p = Math.floor((due.filter((w) => store.passed(d, w.id, `${what}${no}`)).length / due.length) * 100);
+    const name = [at ? sectionName(at) : scopeOf(d) || '전체', what !== 's' && SUBJECTS[what].name, STAGES[no - 1], `${p}%`].filter(Boolean).join(' ');
+    return h('a', { class: `${cls} ${p === 100 ? 'done' : ''}`, style: `--p:${p}%`, href: `#${learnPath(id, what, no, at)}`, 'aria-label': name, title: name }, content(p));
   }
   // 구간별 카드의 단추는 끝낸 만큼 색을 채운다.
-  const stageButton = (k, some, at) => stageLink(k, some, at, 'fill btn', (p) => [STAGES[k], p === 100 && icon('check')]);
-  const stageRing = (k, some) => stageLink(k, some, 0, 'sum', (p) => [ring(p), h('span', null, STAGES[k])]);
-  const stageMark = (k, some, at) => stageLink(k, some, at, 'mark', () => h('i', null, icon('check')));
+  const stageButton = (some, at, what, no) => stageLink(some, at, what, no, 'fill btn', (p) => [STAGES[no - 1], p === 100 && icon('check')]);
+  const stageRing = (some, at, what, no) => stageLink(some, 0, what, no, 'sum', (p) => [ring(p), h('span', null, STAGES[no - 1])]);
+  const stageMark = (some, at, what, no) => stageLink(some, at, what, no, 'mark', () => h('i', null, icon('check')));
+  const usable = words.filter((w) => w.senses.length);
+  const subjects = subjectsIn(usable);
+  const whatTabs = subjects.length > 1 && segment('공부할 것', subjects.includes(prefs.what) ? prefs.what : 's', subjects.map((k) => [k, SUBJECTS[k].name]), (k) => { setPref('what', k); drawSteps(); fillUp(steps); });
+  if (whatTabs) whatTabs.className = 'what-tabs';
+  const rows = h('div', { class: 'step-rows' });
+  const steps = h('nav', { class: 'steps', 'aria-label': '구간별 학습' }, whatTabs, rows);
   let allRows = false;
   function drawSteps() {
-    const usable = words.filter((w) => w.senses.length);
-    const list = sections(usable, sectionSize());
-    const row = (name, some, at) => h('div', { class: `step-row ${at ? '' : 'all'}` }, h('b', null, name), STAGES.map((_, k) => (at ? stageMark : stageRing)(k, some, at)));
+    const what = subjects.includes(prefs.what) ? prefs.what : 's';
+    const all = sections(usable, sectionSize()).map((s, i) => ({ words: s.words, no: i + 1 }));
+    const list = all.length > 1 ? all.filter((s) => wordsFor(s.words, what, 1).length) : [];
+    const row = (name, some, at) => h('div', { class: `step-row ${at ? '' : 'all'}` }, h('b', null, name), [1, 2, 3].map((no) => (at ? stageMark : stageRing)(some, at, what, no)));
     const shown = allRows || list.length <= FEW_ROWS + 1 ? list : list.slice(0, FEW_ROWS);
-    steps.replaceChildren(...[row(scopeOf(d) || '전체', usable),
-      ...(list.length > 1 ? shown.map((s, i) => row(sectionName(i + 1), s.words, i + 1)) : []),
-      shown.length < list.length && h('button', { class: 'more', type: 'button', onclick: () => { allRows = true; drawSteps(); rise([...steps.children].slice(FEW_ROWS + 1)); } }, `${list.length - shown.length}개 구간 더 보기`, icon('down'))].filter(Boolean));
+    rows.replaceChildren(...[row(scopeOf(d) || '전체', usable), ...shown.map((s) => row(sectionName(s.no), s.words, s.no)),
+      shown.length < list.length && h('button', { class: 'more', type: 'button', onclick: () => { allRows = true; drawSteps(); rise([...rows.children].slice(FEW_ROWS + 1)); } }, `${list.length - shown.length}개 구간 더 보기`, icon('down'))].filter(Boolean));
   }
 
   // ── 무엇을 보일지 ── PC에서는 탭 옆에 늘어놓고, 폰에서는 창 하나에 모은다.

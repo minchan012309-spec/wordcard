@@ -7,7 +7,9 @@ import { home } from './views/home.js';
 import { importView, openDropped } from './views/import.js';
 import { deckView, missing } from './views/deck.js';
 import { editView } from './views/edit.js';
-import { cardsView, learnView, testView } from './views/study.js';
+import { cardsView } from './views/cards.js';
+import { learnView } from './views/learn.js';
+import { testView } from './views/test.js';
 import { printView } from './views/print.js';
 import { accountButton, loginNeeded, loginView } from './views/account.js';
 import { goal } from './scope.js';
@@ -19,7 +21,7 @@ const ROUTES = [
   [/^\/d\/([\w-]+)$/, deckView],
   [/^\/d\/([\w-]+)\/edit\/([\w-]+)$/, editView],
   [/^\/d\/([\w-]+)\/cards$/, cardsView],
-  [/^\/d\/([\w-]+)\/learn\/([123])(?:\/(\d+|w))?$/, learnView],
+  [/^\/d\/([\w-]+)\/learn\/([re]?[123])(?:\/(\d+|w))?$/, learnView],
   [/^\/d\/([\w-]+)\/test$/, testView],
   [/^\/d\/([\w-]+)\/print\/(book|exam)$/, printView],
 ];

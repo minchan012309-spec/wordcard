@@ -57,7 +57,6 @@ a, button, summary, label { touch-action: manipulation; -webkit-tap-highlight-co
 .pre { white-space: pre-line; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row.even > * { flex: 1; }
-.between { justify-content: space-between; }
 .end { justify-content: flex-end; }
 summary { display: flex; align-items: center; gap: 10px; min-height: 28px; font-weight: 600; list-style: none; }
 summary::-webkit-details-marker { display: none; }
@@ -147,7 +146,7 @@ input[type="text"], input[type="number"], select, textarea { width: 100%; min-wi
 select { appearance: none; padding-right: 36px; background: var(--fill) var(--chevron) no-repeat right 12px center / 16px; text-overflow: ellipsis; cursor: pointer; }
 option { background: var(--card); color: var(--ink); }
 textarea { resize: vertical; line-height: 1.5; }
-.segment, .s-tabs, .sections, .view-tabs { position: relative; isolation: isolate; }
+.segment, .s-tabs, .sections, .view-tabs, .what-tabs { position: relative; isolation: isolate; }
 .thumb { position: absolute; left: 0; top: 0; z-index: -1; border-radius: 10px; background: var(--thumb); box-shadow: 0 1px 4px rgb(0 0 0 / .09); }
 .sections .thumb { border-radius: 99px; background: var(--blue-tint); box-shadow: none; }
 .segment { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; background: var(--fill); border-radius: 13px; padding: 4px; }
@@ -156,7 +155,6 @@ textarea { resize: vertical; line-height: 1.5; }
 .segment button[aria-pressed="true"] { color: var(--ink); }
 .pair { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pair.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .check { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; }
 .check input { width: 18px; height: 18px; accent-color: var(--cta); }
 
@@ -492,7 +490,8 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .deck-main > .btn.add { min-height: 56px; border-radius: 18px; }
 .set-start { min-height: 56px; border-radius: 16px; font-size: 1.08rem; }
 /* 구간별 학습: 원그래프가 열 제목을 겸하고, 아래는 구간마다 했으면 체크, 안 했으면 빈 동그라미 */
-.steps { display: grid; padding: 8px 0 2px; }
+.steps { display: grid; gap: 14px; padding: 2px 0; }
+.step-rows { display: grid; }
 .step-row { display: grid; grid-template-columns: var(--name, 3.4rem) repeat(3, minmax(0, 1fr)); align-items: center; }
 .step-row > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: .94rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .step-row a { display: grid; justify-items: center; text-decoration: none; }
@@ -517,14 +516,17 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .quick i { display: grid; place-items: center; color: var(--soft); transition: transform .22s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
 .quick b { font-weight: 600; }
 .quick small { color: var(--soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
-/* 목록과 카드 탭: 고른 탭 아래에 진한 줄이 따라다닌다 */
+/* 글자 탭(목록과 카드, 단어와 유반의어와 예문): 고른 탭 아래에 진한 줄이 따라다닌다 */
 .view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; min-height: 48px; }
 .view-tabs { display: flex; gap: clamp(16px, 2vw, 26px); }
-.view-tabs button { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 2px; border: 0; background: none; color: var(--soft); font-size: 1.12rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; transition: color .2s; }
-.view-tabs button .icon { width: 20px; height: 20px; }
-.view-tabs button:hover { color: var(--text); }
-.view-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
-.view-tabs .thumb { border-radius: 0; background: none; box-shadow: inset 0 -3px 0 var(--ink); }
+.what-tabs { display: flex; gap: 18px; }
+:is(.view-tabs, .what-tabs) :is(button, a) { display: inline-flex; align-items: center; gap: 7px; min-height: 46px; padding: 0 2px; border: 0; background: none; color: var(--soft); font-size: 1.12rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; text-decoration: none; transition: color .2s; }
+.view-tabs .icon { width: 20px; height: 20px; }
+:is(.view-tabs, .what-tabs) :is(button, a):hover { color: var(--text); }
+:is(.view-tabs, .what-tabs) :is([aria-pressed="true"], [aria-current]) { color: var(--ink); font-weight: 700; }
+:is(.view-tabs, .what-tabs) .thumb { border-radius: 0; background: none; box-shadow: inset 0 -3px 0 var(--ink); }
+.what-tabs :is(button, a) { min-height: 40px; font-size: 1rem; }
+.what-tabs .thumb { box-shadow: inset 0 -2.5px 0 var(--ink); }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .filters .segment { background: var(--fill-2); }
 .eyes { display: flex; gap: 2px; }
@@ -696,6 +698,14 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .section .icon { width: 16px; height: 16px; stroke-width: 2.8; color: var(--blue); }
 .section[aria-current] { color: var(--blue); font-weight: 700; }
 .section[aria-current]:hover { background: none; }
+.s-bar { justify-content: space-between; }
+.s-bar:has(> select) { padding-right: calc(var(--gutter) - 2px); }
+.s-bar .what-tabs { flex: none; }
+.s-bar .what-tabs a { min-height: 38px; }
+select.place { flex: none; width: auto; min-height: 40px; padding: 4px 24px 4px 8px; border-radius: 10px; background-color: transparent; background-position-x: right; color: var(--text); font-weight: 600; }
+.loop { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; margin: -4px -6px -4px -2px; padding: 4px 10px; border: 0; border-radius: 99px; background: none; color: var(--soft); font-size: .92rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color .2s, color .2s; }
+.loop .icon { width: 18px; height: 18px; }
+.loop[aria-pressed="true"] { background: var(--blue-tint); color: var(--blue); }
 .s-progress { grid-area: prog; display: flex; align-items: center; gap: 12px; padding: 8px var(--gutter); }
 .track { flex: 1; height: 6px; border-radius: 9px; background: var(--track); overflow: hidden; }
 .cards .track { background: var(--bone); }
@@ -729,10 +739,10 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .prompt .sense-no { min-width: .7em; }
 .prompt .pos { flex: none; margin: 0; vertical-align: 0; transform: translateY(-.18em); }
 .prompt .example { margin-top: 6px; }
-.study:has(.prompt) :is(.spell-box, .feedback) { justify-items: start; text-align: left; }
-.study:has(.prompt) .spell-box > * { width: 100%; }
-.study:has(.prompt) .hints { justify-items: start; }
-.study:has(.prompt) input.spell { padding-inline: 22px; text-align: left; }
+.study:has(.prompt, .gapped) :is(.spell-box, .feedback) { justify-items: start; text-align: left; }
+.study:has(.prompt, .gapped) .spell-box > * { width: 100%; }
+.study:has(.prompt, .gapped) .hints { justify-items: start; }
+.study:has(.prompt, .gapped) input.spell { padding-inline: 22px; text-align: left; }
 .prompt .meaning { font-size: calc(1.75rem * var(--z-mean)); line-height: 1.4; letter-spacing: -.02em; }
 .blank { display: inline-block; width: 4.6em; border-bottom: 2px solid var(--blue); vertical-align: -3px; }
 /* 보기 */
@@ -747,9 +757,32 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .choice:is(.right, .wrong) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
 .choice[aria-pressed="true"] { background: var(--blue-tint); color: var(--blue); box-shadow: inset 0 0 0 2px var(--blue); }
 .choice.missing { background: var(--bg); }
+.choice small { display: block; color: var(--soft); font: 500 .8em/1.3 var(--body); }
+.choice:has(small) { padding-block: 8px; }
 .choice.wrong { background: var(--red-tint); color: var(--red); box-shadow: inset 0 0 0 2px var(--red); opacity: 1; }
 .choice.wrong span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.choice.wrong small { display: inline-block; width: 100%; text-decoration: none; }
 .nope { text-align: center; color: var(--red); font-weight: 700; font-size: 1.15rem; }
+/* 무엇을 몇 개 골라야 하는지 */
+.todo { text-align: center; color: var(--text); font-size: 1.08rem; font-weight: 600; }
+.todo b { color: var(--blue); font-weight: 700; }
+.todo .syn { color: var(--blue); }
+.todo .ant { color: var(--red); }
+.study:has(.gapped, .prompt) .todo, .study:has(.gapped, .prompt) .nope { text-align: left; }
+.s-main > .todo { margin-bottom: 14px; }
+/* 보기가 많으면 여러 칸으로 놓고, 맞고 틀린 글은 뜻 아래에 쓴다. */
+.many .choices { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 8px; }
+.many .choice, .many .choice:is(.right, .wrong) { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; min-height: 58px; padding: 9px 14px; border-radius: 16px; font-size: calc(1.05rem * var(--z-mean)); line-height: 1.35; }
+.many .choice kbd { display: none; }
+.many .choice em { grid-row: 2; grid-column: 1 / -1; font-size: .78em; }
+.many .choice .icon { grid-row: 1; grid-column: 2; width: 20px; height: 20px; }
+/* 여러 개를 하나씩 채워 쓰는 칸 */
+.slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.slots li { display: inline-flex; align-items: center; gap: 5px; min-width: 76px; min-height: 42px; padding: 6px 16px; border-radius: 99px; background: var(--fill); color: var(--blue); font-size: calc(1.08rem * var(--z-mean)); font-weight: 700; line-height: 1.3; }
+.slots .icon { width: 17px; height: 17px; stroke-width: 2.8; margin-right: -4px; }
+.slots .blank { width: 2.6em; border-color: var(--faint); vertical-align: 0; }
+.slots .done { background: var(--blue-tint); }
+.slots .missing { background: none; box-shadow: inset 0 0 0 2px var(--cta); }
 /* 뜻 카드 */
 /* 뜻끼리는 선으로만 나눈다. 칸마다 왼쪽과 위에 선을 긋고, 바깥쪽 선은 잘라 낸다. */
 .study .senses { display: flex; flex-wrap: wrap; gap: 0; overflow: hidden; }
@@ -762,13 +795,31 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .study .sense .example small { margin-top: 3px; font-size: calc(1rem * var(--z-ex)); line-height: 1.5; }
 .study .sense .meaning { font-size: calc(1.45rem * var(--z-mean)); line-height: 1.4; letter-spacing: -.02em; }
 .study .related { font-size: calc(1.06rem * var(--z-ex)); }
-.mine-box { display: grid; gap: 16px; }
-.mine-box .nope + .mine { margin-top: -10px; }
-.many .s-main > .hint { margin-bottom: 14px; font-size: 1.05rem; }
 .covered { cursor: pointer; }
-.covered :is(.ko, .related > span, .ex-ko > span), .no-ko .ex-ko:not(.peek) > span { color: transparent; background: var(--fill); border-radius: 7px; user-select: none; -webkit-user-select: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.covered .related i { color: transparent; }
-.no-ko .ex-ko { cursor: pointer; }
+.covered .senses :is(.ko, .related > span, .ex-ko > span), .covered .rel :is(.say, small), .covered .ko-line :is(b, span), .no-ko .ex-ko:not(.peek) > span, .no-gko .gap-ko:not(.peek) > span { color: transparent; background: var(--fill); border-radius: 7px; user-select: none; -webkit-user-select: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.covered .related i, .covered .ko-line .pos { color: transparent; }
+/* 유반의어 암기: 뜻은 보여 주고 유의어와 반의어만 가린다 */
+.study .rels { display: grid; }
+.study .rels .sense { display: grid; gap: 8px; padding: 18px 0; box-shadow: none; }
+.study .rels .sense + .sense { border-top: 1px solid var(--line); }
+.study .rels .meaning { display: flex; align-items: baseline; color: var(--text); }
+.study .rels .meaning .ko { flex: 1; }
+.study .rels .pos { flex: none; position: relative; top: -.12em; }
+.study .rels .sense-no { position: static; width: 1.1em; font-size: .85em; }
+.rel { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 14px; }
+.rel i { font-style: normal; font-size: .95rem; font-weight: 700; }
+.rel.syn { color: var(--blue); }
+.rel.ant { color: var(--red); }
+.rel > span { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: calc(1.5rem * var(--z-word)); font-weight: 700; line-height: 1.35; letter-spacing: -.02em; }
+.rel .say { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.rel small { margin-left: 7px; color: var(--soft); font-size: calc(.98rem * var(--z-mean)); font-weight: 500; letter-spacing: 0; }
+.covered .say { pointer-events: none; }
+/* 예문 암기: 해석과 그 문장에 쓰인 뜻 */
+.told { display: grid; gap: 18px; }
+.told > p { font-size: calc(1.3rem * var(--z-ex)); line-height: 1.55; }
+.told > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: calc(1.08rem * var(--z-mean)); }
+.told b { color: var(--blue); }
+:is(.no-ko .ex-ko, .no-gko .gap-ko) { cursor: pointer; }
 .no-ko .s-q > .example .ex-ko:not(.peek) > span { background: var(--fill); }
 .s-q .senses { justify-self: stretch; text-align: left; }
 .flash .senses { cursor: pointer; }
@@ -782,12 +833,13 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .hints .btn:disabled { background: none; color: var(--soft); }
 .clue { color: var(--text); font-size: 1.2rem; }
 .clue b { color: var(--blue); font-size: 1.35em; }
-:is(.missed, .right) .hints { display: none; }
+:is(.missed, .right, .wrong) .hints { display: none; }
 input.spell { min-height: 72px; padding: 12px 20px; border: 0; border-radius: 20px; background: var(--fill); text-align: center; font: 700 calc(1.6rem * var(--z-word))/1.3 var(--body); letter-spacing: -.01em; caret-color: var(--cta); }
 input.spell:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--cta); background: var(--bg); }
 .spell::placeholder { color: var(--soft); opacity: .75; font-weight: 500; font-size: .8em; }
 .missed .spell::placeholder { color: var(--blue); opacity: .4; font-weight: 700; font-size: 1em; }
-.right input.spell { background: var(--blue-tint); color: var(--blue); box-shadow: inset 0 0 0 2px var(--cta); opacity: 1; }
+.right input.spell { background: var(--blue-tint); color: var(--blue); box-shadow: inset 0 0 0 2px var(--cta); caret-color: transparent; }
+.wrong input.spell { background: var(--red-tint); color: var(--red); -webkit-text-fill-color: var(--red); box-shadow: inset 0 0 0 2px var(--red); opacity: 1; text-decoration: line-through; text-decoration-thickness: 2px; }
 .feedback { display: grid; gap: 4px; justify-items: center; text-align: center; }
 .feedback:empty { display: none; }
 .feedback .answer { font: 700 2.2rem/1.25 var(--body); letter-spacing: -.03em; color: var(--blue); }
@@ -843,6 +895,9 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 .set-row { display: grid; gap: 11px; padding: 16px 0; }
 .set-row h3 { color: var(--text); font-size: .98rem; letter-spacing: 0; }
 .set-row .segment { justify-self: start; }
+.kinds { display: grid; gap: 10px; }
+.kinds > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; }
+.kinds > div > span { font-weight: 600; }
 .set-row .segment button { min-height: 42px; padding-inline: 16px; font-size: .98rem; }
 .history h3 { color: var(--text); font-size: .98rem; letter-spacing: 0; }
 .history li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; }
@@ -862,6 +917,9 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 .gapped { display: grid; gap: 10px; justify-self: stretch; text-align: left; }
 .gapped p { font-size: calc(1.5rem * var(--z-ex)); font-weight: 600; line-height: 1.55; letter-spacing: -.01em; }
 .gapped small { color: var(--soft); font-size: calc(1.05rem * var(--z-ex)); }
+.gapped b { color: var(--blue); }
+.gapped .sound { display: inline-grid; margin: -12px 0; vertical-align: middle; }
+.s-q > .meaning { color: var(--text); font-size: calc(1.3rem * var(--z-mean)); line-height: 1.4; letter-spacing: -.02em; }
 .english .choice { font-size: calc(1.2rem * var(--z-word)); font-weight: 700; }
 /* 플래시카드: 화면 가운데 카드 한 장. 누르면 뒤집히고 옆으로 밀면 넘어간다. */
 .cards .s-body { justify-content: stretch; padding-block: 6px 4px; }
@@ -953,9 +1011,30 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .study .sense .example small { margin-top: 1px; font-size: calc(.88rem * var(--z-ex)); line-height: 1.4; }
   .study:is(.question, .cards) .s-body:has(.senses) { gap: 14px; padding-block: 4px 8px; justify-content: safe center; }
   .s-word { --most: 2.9rem; }
+  .s-bar { min-height: 48px; }
+  .s-opts { padding-block: 0; }
+  .many .s-body { gap: 18px; }
+  .many .choices:has(> :nth-child(9)) { gap: 6px; }
+  .many .choices:has(> :nth-child(9)) .choice { min-height: 50px; padding-block: 6px; }
 }
 /* 사파리처럼 위아래 막대가 있어 세로가 짧은 폰 */
 @media (max-width: 699px) and (max-height: 720px) {
+  .question .s-body:has(.choices) { gap: 14px; padding-block: 0 6px; }
+  .question:has(.choices) .s-act { padding-top: 6px; }
+  .choices { gap: 8px; }
+  .choice { min-height: 54px; padding-block: 8px; }
+  .many .s-body:has(.choices) { gap: 10px; }
+  .many .s-q { gap: 4px; }
+  .many .s-word { --most: 2.2rem; }
+  .many .todo { margin-bottom: 8px; font-size: 1rem; }
+  .many .choices { gap: 6px; }
+  .many .choice, .many .choice:is(.right, .wrong), .many .choices:has(> :nth-child(9)) .choice { min-height: 44px; padding-block: 4px; }
+  @media (max-height: 600px) {
+    .question:has(.choices) .s-word { --most: 2.2rem; }
+    .choices { gap: 6px; }
+    .choice { min-height: 46px; padding-block: 6px; }
+    .many .ex-ko:not(.peek) { display: none; }
+  }
   .study:is(.question, .cards) .s-body:has(.senses) { gap: 8px; padding-block: 0 4px; }
   .s-body:has(.senses) .s-word { --most: 2.3rem; }
   .study .senses { gap: 7px; }
@@ -976,19 +1055,27 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 .typing .s-word { --most: 2.2rem; }
 .typing .prompt { gap: 4px; }
 .typing .prompt .meaning { font-size: calc(1.3rem * var(--z-mean)); }
+.typing .gapped { gap: 6px; }
+.typing .gapped p { font-size: calc(1.35rem * var(--z-ex)); line-height: 1.5; }
 .typing .s-q .example { margin-top: 2px; font-size: calc(1rem * var(--z-ex)); line-height: 1.45; }
-.typing .no-ko .s-q .ex-ko:not(.peek) { display: none; }
+.typing :is(.no-ko .s-q .ex-ko, .no-gko .gap-ko):not(.peek) { display: none; }
 .typing.tight .s-body { gap: 8px; }
 .typing.tight .s-word { --most: 1.7rem; }
 .typing.tight .prompt { gap: 1px; }
 .typing.tight .prompt .meaning { font-size: calc(1.08rem * var(--z-mean)); line-height: 1.32; }
 .typing.tight .s-q .example { font-size: calc(.88rem * var(--z-ex)); line-height: 1.35; }
+.typing.tight .gapped { gap: 3px; }
+.typing.tight .gapped p { font-size: calc(1.08rem * var(--z-ex)); line-height: 1.42; }
+.typing.tight .gapped small { font-size: calc(.92rem * var(--z-ex)); line-height: 1.4; }
 .typing.tight input.spell { min-height: 46px; }
 .typing.tight .s-act { padding-block: 4px 8px; }
 .typing.tight .s-act .btn { min-height: 46px; }
 .typing.tight .feedback .answer { font-size: 1.35rem; }
 .typing.tight .feedback .hint { display: none; }
 .typing #write { gap: 8px; }
+.typing .todo { font-size: 1rem; }
+.typing .slots { gap: 6px; max-height: 5.6rem; overflow-y: auto; }
+.typing .slots li { min-width: 56px; min-height: 34px; padding: 4px 12px; font-size: calc(.98rem * var(--z-mean)); }
 .typing input.spell { min-height: 54px; padding-block: 6px; border-radius: 16px; font-size: calc(1.4rem * var(--z-word)); }
 .typing .hints { grid-auto-flow: column; justify-content: start; align-items: center; margin-top: 0; }
 .typing .clue { font-size: 1rem; }
@@ -1053,10 +1140,37 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .study :is(.related, .sense .example) { font-size: calc(1.3rem * var(--z-ex)); }
   .study .senses:where(:not([data-n="1"], [data-n="2"])) :is(.related, .example) { font-size: calc(1.15rem * var(--z-ex)); }
   .study .sense .example small { font-size: calc(1.08rem * var(--z-ex)); }
+  .todo { font-size: 1.3rem; }
+  .s-main > .todo { margin-bottom: 22px; }
+  .many .s-word { --most: 6rem; }
+  .many .choices { gap: 14px; }
+  .many .choice, .many .choice:is(.right, .wrong) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 16px; min-height: min(13vh, 116px); padding: 14px 22px; border-radius: 22px; font-size: calc(1.35rem * var(--z-mean)); }
+  .many .choice kbd { display: grid; grid-row: 1 / span 2; width: 34px; height: 34px; font-size: 1.05rem; }
+  .many .choice:not(:has(em)) kbd { grid-row: 1; }
+  .many .choice em { grid-column: 2 / -1; }
+  .many .choice .icon { grid-column: 3; width: 28px; height: 28px; }
+  .many:has(.choices > :nth-child(9)) .s-word { --most: 5rem; }
+  .many:has(.choices > :nth-child(9)) .s-body { gap: min(3vh, 36px); }
+  .many .choices:has(> :nth-child(9)) .choice { min-height: min(9.5vh, 90px); padding-block: 8px; }
+  .choices[data-n="6"] { --cols: 3; }
+  .choices:is([data-n="8"], [data-n="10"], [data-n="12"], [data-n="14"]) { --cols: 4; }
+  @media (min-width: 1280px) { .choices:is([data-n="10"], [data-n="14"]) { --cols: 5; } }
+  .slots { gap: 12px; }
+  .slots li { min-width: 120px; min-height: 58px; padding: 8px 26px; font-size: calc(1.4rem * var(--z-mean)); }
+  .s-q > .meaning { font-size: calc(2rem * var(--z-mean)); }
+  .study .rels { width: fit-content; min-width: min(100%, 560px); max-width: 100%; margin: 0 auto; }
+  .study .rels .sense { gap: 12px; padding: 26px 0; }
+  .rel > span { gap: 6px 32px; font-size: calc(2.4rem * var(--z-word)); }
+  .rel i { font-size: 1.15rem; }
+  .rel small { font-size: calc(1.3rem * var(--z-mean)); }
+  .told { gap: 26px; }
+  .told > p { font-size: calc(1.9rem * var(--z-ex)); }
+  .told > div { font-size: calc(1.4rem * var(--z-mean)); }
+  .loop { font-size: 1rem; }
   .missed .s-word { --most: 5rem; }
   .missed .s-body { gap: 28px; }
   .missed .choice { min-height: 84px; font-size: calc(1.3rem * var(--z-mean)); }
-  #write, .prompt { width: min(100%, 1100px); margin: 0 auto; }
+  #write, .prompt, .study:has(#write) .gapped { width: min(100%, 1100px); margin: 0 auto; }
   input.spell { min-height: 124px; border-radius: 30px; font-size: calc(3.2rem * var(--z-word)); }
   .feedback .answer { font-size: 3.8rem; }
   .s-act { gap: 14px; padding-bottom: 34px; }
@@ -1094,7 +1208,11 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .listen { font-size: 1.3rem; }
   .english .choice { font-size: calc(1.7rem * var(--z-word)); }
   .phone-only { display: none !important; }
+  .kinds > div { grid-template-columns: 6rem minmax(0, 1fr); }
 }
+/* 구간은 넓은 화면에서만 늘어놓는다 */
+@media (max-width: 1399px) { .sections { display: none; } }
+@media (min-width: 1400px) { select.place { display: none; } .s-bar { justify-content: flex-start; gap: 22px; } }
 /* 창이 좁은 PC에서는 뜻 아래에 예문을 놓는다 */
 @media (min-width: 1000px) and (max-width: 1279px) {
   .words > li { grid-template-columns: 2rem 11.5rem minmax(0, 1fr) auto; }

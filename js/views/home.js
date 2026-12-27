@@ -3,13 +3,12 @@ import * as store from '../store.js';
 import { briefMeaning } from '../word.js';
 import { groupsOf, scopeOf, setScope, sections, sectionName, sectionSize, shortRange } from '../scope.js';
 import { dayOf, weekOf, streakOf } from '../review.js';
+import { STAGES, SUBJECTS, wordsFor, learnPath } from '../course.js';
 import { slide, rise } from '../motion.js';
 import { sampleName, sampleWords } from '../sample.js';
 import { deckItems, folderItems } from './manage.js';
 import { searchButton } from './search.js';
 import { settingsButton } from './settings.js';
-
-const STAGES = ['암기', '리콜', '스펠'];
 
 /** 암기, 리콜, 스펠을 합쳐 얼마나 끝냈는지 */
 export function percentOf(d, words) {
@@ -53,15 +52,15 @@ const decksIn = (folderId) => sorted(store.decks().filter((d) => store.folderOf(
 
 // ── 오늘 할 것 ── 이어서 하기, 다시 볼 단어, 이번 주
 
-/** 가장 최근에 공부한 단어장에서 아직 안 끝난 첫 구간과 단계. 모두 끝냈으면 stage가 없다. */
+/** 가장 최근에 공부한 단어장에서 아직 안 끝난 첫 구간과 단계. 단어를 모두 끝내면 유반의어, 예문으로 간다. 다 끝냈으면 stage가 없다. */
 function nextStep() {
   const decks = store.decks().filter((d) => d.words.some((w) => w.senses.length)).map((d) => ({ d, at: studiedAt(d) })).sort((a, b) => b.at - a.at);
   for (const { d, at } of decks) {
     const now = scopeOf(d);
-    for (const group of [now, ...(now ? groupsOf(d).filter((g) => g !== now) : [])]) {
+    for (const what of Object.keys(SUBJECTS)) for (const group of [now, ...(now ? groupsOf(d).filter((g) => g !== now) : [])]) {
       const list = sections(d.words.filter((w) => w.senses.length && (!group || w.group === group)), sectionSize());
       for (const [i, s] of list.entries()) for (const stage of [1, 2, 3]) {
-        if (!s.words.every((w) => store.passed(d, w.id, stage))) return { d, at, group, stage, no: i + 1, name: list.length > 1 && sectionName(i + 1) };
+        if (wordsFor(s.words, what, stage).some((w) => !store.passed(d, w.id, `${what}${stage}`))) return { d, at, group, what, stage, no: i + 1, name: list.length > 1 && sectionName(i + 1) };
       }
     }
   }
@@ -74,11 +73,11 @@ function goOn() {
   const open = () => {
     if (!stage) { go(`/d/${d.id}/test`); return; }
     setScope(d, step.group);
-    go(`/d/${d.id}/learn/${stage}/${step.no}`);
+    go(learnPath(d.id, step.what, stage, step.no));
   };
   return h('section', { class: 'card go-on' }, ring(percentOf(d)),
     h('div', null, h('h2', null, h('a', { href: `#/d/${d.id}` }, d.name)),
-      h('p', null, stage ? [step.group, step.name, STAGES[stage - 1]].filter(Boolean).join(' ') : '3단계를 모두 끝냈어요')),
+      h('p', null, stage ? [step.group, step.name, step.what !== 's' && SUBJECTS[step.what].name, STAGES[stage - 1]].filter(Boolean).join(' ') : '3단계를 모두 끝냈어요')),
     h('button', { class: 'btn primary', type: 'button', onclick: open }, !stage ? '테스트' : step.at ? '이어서 하기' : '시작하기'));
 }
 function again() {

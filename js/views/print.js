@@ -8,7 +8,7 @@ import { enableMarks } from '../marker.js';
 import { buildExam, wordBank, fitCounts, firstLetters } from '../exam.js';
 import { groupsOf, scopeOf, shortRange } from '../scope.js';
 import { missing } from './deck.js';
-import { FROM, pickFrom, fromBar } from './study.js';
+import { FROM, pickFrom, fromBar } from './board.js';
 
 const KEY = 'wordcard:print';
 const DEFAULTS = {
