@@ -106,11 +106,20 @@ export function topbar(title, back, ...actions) {
 }
 
 let toastTimer;
-/** 아래에서 잠깐 올라오는 알림. undo를 주면 '되돌리기' 단추가 붙고 조금 더 오래 떠 있다. */
-export function toast(message, undo) {
+let closeHere = null;   // 이 화면에서만 쓸 수 있는 알림을 닫는다
+/** 화면 아래에 떠 있는 단추가 있으면 알림이 그 위에 뜨게 한다. moved는 다른 화면으로 옮겨 왔는지 */
+export function placeToast(moved) {
+  if (moved) { closeHere?.(); closeHere = null; }
+  const bar = [...document.querySelectorAll('#app .s-act, .pick-bar')].map((el) => el.getBoundingClientRect()).find((r) => r.height && r.bottom > innerHeight - 60);
+  document.getElementById('toast').style.setProperty('--lift', `${bar ? Math.round(innerHeight - bar.top) : 0}px`);
+}
+/** 아래에서 잠깐 올라오는 알림. undo를 주면 '되돌리기' 단추가 붙고 조금 더 오래 떠 있다. here면 화면을 옮길 때 닫힌다. */
+export function toast(message, undo, here = false) {
   const el = document.getElementById('toast');
   const hide = () => el.classList.remove('show');
+  closeHere = here ? hide : null;
   el.replaceChildren(h('span', null, message), undo ? h('button', { type: 'button', onclick: () => { hide(); undo(); } }, '되돌리기') : '');
+  placeToast();
   el.classList.add('show');
   play(el, [{ opacity: 0, transform: 'translate(-50%, 28px) scale(.94)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { ms: 460 });
   clearTimeout(toastTimer);
@@ -225,7 +234,7 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
     senses.length ? senses.map((s) => group(s, h('p', { class: 'meaning' },
       senses.length > 1 && h('i', { class: 'sense-no' }, s.n),
       posMark(s.pos),
-      h('span', { class: 'ko' }, cover('meaning', unbroken(s.ko)))))) : h('p', { class: 'meaning' }, '뜻 없음'),
+      h('span', { class: 'ko' }, cover('meaning', unbroken(s.ko)))))) : h('p', { class: 'meaning no-mean' }, '뜻 없음'),
     extra > 0 && group(loose));
 }
 
@@ -369,7 +378,18 @@ export function askName(label, value, okLabel) {
   });
 }
 
-/** 긴 단어가 중간에 잘리지 않게 글자 크기를 정하는 클래스 */
+/** 글자마다 글자 크기의 몇 배쯤 되는지. 여기 없는 글자는 .7로 본다. */
+const EM = [[/[ijl']/, .3], [/[frt-]/, .43], [/[csvxyz]/, .59], [/[mwMW]/, 1.08], [/[A-Z]/, .8]];
+/** 가장 긴 조각의 너비가 글자 크기의 몇 배인지 어림한다. 좁은 칸에서 긴 단어를 줄일 때 쓴다. */
+const wordStyle = (word) => ({
+  class: /\s/.test(word) && word.length > 12 ? 'phrase' : '',
+  style: `--em:${Math.max(1, ...word.split(/\s+/).map((part) => [...part].reduce((sum, c) => sum + (EM.find(([re]) => re.test(c))?.[1] ?? .7), 0))).toFixed(2)}`,
+});
+/** 목록의 표제어와 카드의 단어. 칸보다 긴 단어는 들어갈 만큼만 작아진다. */
+export const headword = (word, content = word) => { const { class: cls, style } = wordStyle(word); return h('p', { class: `headword ${cls}`, style }, content); };
+export const cardWord = (word) => h('b', wordStyle(word), word);
+
+/** 인쇄에서 긴 단어가 중간에 잘리지 않게 글자 크기를 정하는 클래스 */
 export function lengthClass(word) {
   const longest = Math.max(...word.split(/[\s-]+/).map((t) => t.length));
   return longest > 12 ? 'xlong' : longest > 9 ? 'long' : '';

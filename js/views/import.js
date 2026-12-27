@@ -1,5 +1,5 @@
 // 단어장 추가. 먼저 방법만 고르고, 표를 읽은 다음에 미리보기와 이름, 폴더를 보여 준다.
-import { h, icon, pocket, topbar, go, toast, refresh, segment, senseList, askName, popover, lengthClass } from '../ui.js';
+import { h, icon, pocket, topbar, go, toast, placeToast, refresh, segment, senseList, askName, popover, headword } from '../ui.js';
 import { rise } from '../motion.js';
 import * as store from '../store.js';
 import { FIELDS, parseTable, detectColumns, buildWords, checkWords, chooseSheets, fillMissing } from '../importer.js';
@@ -31,6 +31,7 @@ export function importView(place = '') {
 
   // ── 1. 방법 고르기 ──
   function start() {
+    placeToast(true);   // 앞에서 읽은 표의 '되돌리기'는 더 쓸 수 없다
     const way = (sign, title, about, run, cls = '') => h('button', { type: 'button', class: `way ${cls}`, onclick: run },
       icon(sign), h('span', null, h('b', null, title), h('small', null, about)), icon('next'));
     main.className = 'page import';
@@ -134,6 +135,7 @@ export function importView(place = '') {
     let at = 0;                     // 보고 있는 시트
     let words = [];
     let skipped = [];
+    let total = 0;                  // 파일에서 읽은 단어 수. 빼기 전의 수다.
     let notes = new Map();          // 단어 → 확인할 점
     let only = false;               // 확인할 단어만 보는지
     let openColumns = false;
@@ -146,11 +148,20 @@ export function importView(place = '') {
     const bar = h('div', { class: 'view-bar' });
     const act = h('div', { class: 's-act phone-only' });
     const label = (text, el) => h('label', { class: 'field' }, h('span', null, text), el);
+    /** 단어를 빼고, 되돌릴 수 있게 알린다. */
+    function drop(some) {
+      const before = words;
+      const after = words = words.filter((w) => !some.includes(w));
+      draw();
+      toast(some.length > 1 ? `${some.length}단어를 뺐어요.` : `'${some[0].word}' 단어를 뺐어요.`, () => { if (words === after) { words = before; check(); } }, true);
+    }
     const have = () => new Set((target && store.deck(target)?.words || []).map((w) => w.word.toLowerCase()));
 
     function read() {
+      placeToast(true);
       const { rows, map } = sheets[at];
       ({ words, skipped } = buildWords(rows, map));
+      total = words.length;
       fillMissing(words, sheets.flatMap((s, i) => (i === at ? [] : s.words || [])));
       check();
     }
@@ -163,24 +174,27 @@ export function importView(place = '') {
 
     function draw() {
       const { rows, map } = sheets[at];
-      const ready = words.length > 0 && map.columns.includes('meaning') && map.columns.includes('word');
+      const readable = total > 0 && map.columns.includes('meaning') && map.columns.includes('word');
       const flagged = words.filter((w) => notes.get(w).length);
+      const already = have();
+      const again = words.filter((w) => already.has(w.word.toLowerCase()));
       if (!flagged.length) only = false;
       const firstRow = rows[map.header + 1] || [];
       const unknown = map.columns.filter((f, c) => !f && rows.slice(map.header + 1).some((r) => String(r[c] ?? '').trim())).length;
-      const saveButton = (cls) => h('button', { class: `btn primary ${cls}`, type: 'button', disabled: !ready, onclick: save }, target ? `${words.length}단어 넣기` : '단어장 저장');
+      const saveButton = (cls) => h('button', { class: `btn primary ${cls}`, type: 'button', disabled: !readable || !words.length, onclick: save }, target ? `${words.length || ''}단어 넣기` : '단어장 저장');
       act.replaceChildren(saveButton(''));
       side.replaceChildren(...[
         h('div', { class: 'read' }, h('h2', null, `${words.length}단어를 읽었어요`), h('button', { type: 'button', class: 'text-btn', onclick: start }, '다시 고르기')),
         sheets.length > 1 && label(at ? '시트' : `시트 ${sheets.length}개 중 가장 자세한 것`, h('select', { onchange: (e) => { at = Number(e.target.value); read(); } },
           sheets.map((s, i) => h('option', { value: String(i), selected: i === at }, `${s.name} (${s.count}단어)`)))),
         decks.length > 0 && segment('저장할 곳', target ? 'old' : 'new', [['new', '새 단어장'], ['old', '있는 단어장']], (v) => { target = v === 'old' ? into?.id || decks[0].id : ''; check(); }),
-        target ? label('단어를 더 넣을 단어장', h('select', { onchange: (e) => { target = e.target.value; check(); } }, decks.map((d) => h('option', { value: d.id, selected: d.id === target }, d.name))))
-          : [label('단어장 이름', nameInput), folder.el],
+        ...(target ? [label('단어를 더 넣을 단어장', h('select', { onchange: (e) => { target = e.target.value; check(); } }, decks.map((d) => h('option', { value: d.id, selected: d.id === target }, d.name)))),
+          again.length > 0 && h('div', { class: 'read' }, h('p', null, `이미 있는 단어 ${again.length}개`), h('button', { type: 'button', class: 'text-btn', onclick: () => drop(again) }, '모두 빼기'))]
+          : [label('단어장 이름', nameInput), folder.el]),
         saveButton('pc-only'),
-        !ready && h('p', { class: 'warn' }, '단어와 뜻이 어느 열인지 아래에서 골라 주세요.'),
+        !readable && h('p', { class: 'warn' }, '단어와 뜻이 어느 열인지 아래에서 골라 주세요.'),
         skipped.length > 0 && h('details', null, h('summary', null, `단어가 아닌 것 같아 뺀 줄 ${skipped.length}개`), h('ul', { class: 'skipped' }, skipped.map((s) => h('li', null, s)))),
-        h('details', { open: openColumns || !ready || map.header < 0, ontoggle: (e) => { openColumns = e.target.open; } },
+        h('details', { open: openColumns || !readable || map.header < 0, ontoggle: (e) => { openColumns = e.target.open; } },
           h('summary', null, '열 확인', h('span', { class: 'hint' }, unknown ? `안 쓰는 열 ${unknown}개` : '')),
           h('div', { class: 'columns' }, map.columns.map((field, c) => h('label', null,
             h('span', { class: 'col-title' }, (map.header >= 0 && String(rows[map.header][c] ?? '').trim()) || `${c + 1}번째 열`),
@@ -199,11 +213,11 @@ export function importView(place = '') {
       const shown = words.map((w, i) => [w, i + 1]).filter(([w]) => !only || notes.get(w).length);
       list.replaceChildren(...(shown.length ? shown.map(([w, no]) => h('li', null,
         h('span', { class: 'w-no' }, no),
-        h('div', { class: 'w-word' }, h('p', { class: `headword ${lengthClass(w.word)}` }, w.word), many && h('p', { class: 'w-meta' }, w.group),
+        h('div', { class: 'w-word' }, headword(w.word), many && h('p', { class: 'w-meta' }, w.group),
           notes.get(w).length > 0 && h('p', { class: 'w-note' }, notes.get(w).join(', '))),
         h('div', { class: 'w-main' }, senseList(w)),
-        h('div', { class: 'tools' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${w.word} 빼기`, title: '빼기', onclick: () => { words = words.filter((x) => x !== w); draw(); } }, icon('cross')))))
-        : [h('li', { class: 'none' }, '읽은 단어가 없어요.')]));
+        h('div', { class: 'tools' }, h('button', { type: 'button', class: 'icon-btn', 'aria-label': `${w.word} 빼기`, title: '빼기', onclick: () => drop([w]) }, icon('cross')))))
+        : [h('li', { class: 'none' }, target ? '새로 넣을 단어가 없어요.' : '읽은 단어가 없어요.')]));
     }
 
     function save() {

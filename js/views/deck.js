@@ -1,4 +1,4 @@
-import { h, icon, topbar, go, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, setPref, posMark, unbroken, lengthClass, refresh, popover, prepareSpeech, speak, speakSoon, ring, pocket, menuButton } from '../ui.js';
+import { h, icon, topbar, go, toast, soundButton, starButton, senseList, editableTitle, segment, prefs, setPref, posMark, unbroken, headword, cardWord, refresh, popover, prepareSpeech, speak, speakSoon, ring, pocket, menuButton } from '../ui.js';
 import { rise, flip, fillUp, play } from '../motion.js';
 import * as store from '../store.js';
 import { isWrong } from '../review.js';
@@ -67,7 +67,7 @@ export function deckView(id) {
     const el = h('li', { 'data-w': w.id, onpointerenter: () => speakSoon(w), onclick: (e) => { if (picked && !e.target.closest('input, button, a, summary')) check.click(); } },
       h('span', { class: 'w-no' }, check || w.index),
       h('div', { class: 'w-word' },
-        h('p', { class: `headword ${lengthClass(w.word)}` }, cover('word', view.cover === 'word' || picked ? w.word : h('button', { class: 'say', type: 'button', title: '발음 듣기', onclick: say }, w.word))),
+        headword(w.word, cover('word', view.cover === 'word' || picked ? w.word : h('button', { class: 'say', type: 'button', title: '발음 듣기', onclick: say }, w.word))),
         d.isSet && groups.length > 1 && h('p', { class: 'w-meta' }, w.group),
         isWrong(p) && h('p', { class: 'w-meta' }, `${p.wrong}번 틀림`)),
       h('div', { class: 'w-main' }, senseList(w, { cover }),
@@ -119,7 +119,7 @@ export function deckView(id) {
       onpointerenter: () => speakSoon(w),
       class: `face ${prefs.cardKo ? 'open' : ''}`, type: 'button', 'aria-expanded': String(prefs.cardKo),
       onclick: () => { speak(w.word, w.senses[0]?.pos); flip(el, () => face.setAttribute('aria-expanded', String(face.classList.toggle('open')))); },
-    }, h('b', { class: lengthClass(w.word) }, w.word),
+    }, cardWord(w.word),
     h('span', { class: 'mean' }, w.senses.map((s) => h('span', null, posMark(s.pos) || h('i'), h('span', null, unbroken(s.ko))))));
     const el = h('li', null, face, starButton(progress(w).star, (on) => store.setStar(id, w.id, on)));
     return el;

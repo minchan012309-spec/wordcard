@@ -1,4 +1,4 @@
-import { h, toast, setKeys, setCorner } from './ui.js';
+import { h, toast, placeToast, setKeys, setCorner } from './ui.js';
 import { enter, quietly } from './motion.js';
 import { watchKeyboard } from './keyboard.js';
 import * as store from './store.js';
@@ -55,6 +55,7 @@ function render() {
   if (view !== editView) goal.back = '';   // 단어를 고친 뒤 돌아갈 곳은 단어장 화면이 다시 정한다
   app.replaceChildren(view(...(re ? re.exec(path).slice(1).filter((x) => x !== undefined) : [])));
   scrollTo(0, same ? y : 0);
+  placeToast(!same);
   enter(app, from);
 }
 

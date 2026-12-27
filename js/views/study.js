@@ -93,11 +93,24 @@ function doneMark() {
   return h('div', { class: 'done-mark', 'aria-hidden': 'true' }, mark);
 }
 const pron = (w) => soundButton(w.word, w.senses[0]?.pos);
+const longest = (list) => Math.max(...list.map((t) => t.length));
+/** 긴 숙어를 most 글자가 넘지 않게 줄로 나눈다. 줄 수가 늘지 않는 데까지 폭을 좁혀 줄 길이를 비슷하게 맞춘다. */
+function balance(word, most) {
+  const [first, ...rest] = word.trim().split(/\s+/);
+  const wrap = (width) => rest.reduce((lines, t) => {
+    const joined = `${lines.at(-1)} ${t}`;
+    return joined.length > width ? [...lines, t] : [...lines.slice(0, -1), joined];
+  }, [first]);
+  const least = longest([first, ...rest]);
+  let width = Math.max(most, least);
+  while (width > least && wrap(width - 1).length === wrap(width).length) width--;
+  return wrap(width);
+}
 /** 문제의 큰 단어. 단어나 그 옆의 소리 그림을 누르면 발음이 나온다. */
 const bigWord = (w) => {
-  const longest = Math.max(...w.word.split(/\s+/).map((t) => t.length));
-  return h('p', { class: 's-word', style: `--len:${Math.max(longest, Math.min(w.word.length, 10), 5)}` },
-    h('button', { type: 'button', class: 'say', onclick: () => speak(w.word, w.senses[0]?.pos) }, w.word), pron(w));
+  const lines = balance(w.word, innerWidth < 700 ? 14 : 20);
+  return h('p', { class: 's-word', style: `--len:${Math.max(longest(lines), Math.min(w.word.length, 10), 5)}` },
+    h('button', { type: 'button', class: 'say', onclick: () => speak(w.word, w.senses[0]?.pos) }, lines.length > 1 ? lines.flatMap((t) => [h('span', null, t), ' ']) : w.word), pron(w));
 };
 /** 표제어가 들어 있는 첫 예문 */
 const usage = (w) => { const re = headwordPattern(w.word); return re && w.ex.find((e) => re.test(e.en)); };
