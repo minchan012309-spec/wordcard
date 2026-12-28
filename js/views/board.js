@@ -60,7 +60,11 @@ export function board(id, head, { options, settings, eyes = ['ex', 'ko'], onloop
   const el = h('main', { class: 'study' },
     h('header', { class: 's-top' }, h('a', { class: 'icon-btn', href: `#/d/${id}`, 'aria-label': '뒤로' }, icon('back')), head),
     bar, opts, tools, progress, body, act);
-  const applyPrefs = () => { for (const [key, [, hide]] of Object.entries(EYES)) el.classList.toggle(hide, !prefs[key]); };
+  const applyPrefs = () => {
+    for (const [key, [, hide]] of Object.entries(EYES)) el.classList.toggle(hide, !prefs[key]);
+    // 예문 학습에는 해석 단추가 따로 있고, 테스트에서는 '예문 해석' 단추 하나가 빈칸 문제의 해석까지 맡는다.
+    if (!eyes.includes('exKo')) el.classList.toggle(EYES.exKo[1], !prefs.ko);
+  };
   applyPrefs();
   // 마우스로 누른 버튼에 초점이 남아 있으면 스페이스와 엔터가 그 버튼을 또 누른다.
   el.addEventListener('click', (e) => { if (e.detail) document.activeElement?.closest('button')?.blur(); });
