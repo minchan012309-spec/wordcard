@@ -57,7 +57,6 @@ mark { background: none; color: inherit; }
 /* 둘째 장부터의 머리글: 어느 단어장인지만 작게 알려 준다 */
 .p-run { padding-bottom: 2mm; border-bottom: .2mm solid var(--hair); font-size: 8pt; line-height: 1.2; color: #9298a3; }
 .p-run > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-run .p-range { color: inherit; }
 .paper:has(> .p-run) { padding-top: 9mm; }
 .paper footer { display: flex; justify-content: space-between; height: 7mm; padding-top: 3.4mm; font-size: 8pt; line-height: 1; color: #9298a3; }
 

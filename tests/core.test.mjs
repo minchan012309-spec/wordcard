@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { checkSpelling, checkMeaning, gradeMeaning, meaningParts, makeParts, makeChoices, pickQuestions, dealQuestions, mixQuestions, LoopQueue } from '../js/quiz.js';
-import { sections } from '../js/scope.js';
+import { sections, saysRange, splitRange } from '../js/scope.js';
 import { goodVoices, pickVoice } from '../js/voice.js';
 import { applyMark, pieces, moveMarks, fieldsOf } from '../js/marks.js';
 import { mergeDeck, mergeProgress, mergeWord, emptyWordProgress, same } from '../js/merge.js';
@@ -222,4 +222,16 @@ test('화면 스타일이 인쇄 종이에 번지지 않는다', () => {
   const css = readFileSync(new URL('../css/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const paper = ['syn', 'ant', 'cloze', 'rows', 'bank', 'key', 'letters', 'two', 'three', 'list', 'stack', 'rule', 'range', 'entry', 'full', 'long', 'xlong', 'wide', 'exam', 'measure', 'counts'];
   for (const name of paper) assert.doesNotMatch(css, new RegExp(`(^|[},])\\s*\\.${name}\\s*[,{]`, 'm'), name);
+});
+
+test('인쇄 제목: 이미 적혀 있는 범위는 다시 붙이지 않는다', () => {
+  for (const [title, range] of [['Word Master Hyper Day3-4', 'Day 03-04'], ['Word Master Hyper Day3-4 시험', 'Day 03-04'], ['단어장DAY 3', 'Day 03'], ['DAY 03 ~ DAY 04', 'Day 3-4'], ['워드마스터 3-4', 'Day 03-04'], ['Day3, 5', 'Day 03, Day 05'], ['숙어 모음', '숙어']]) assert.ok(saysRange(title, range), `${title} / ${range}`);
+  // 일부만 뽑았거나 숫자만 우연히 겹치면 범위를 적어야 한다.
+  for (const [title, range] of [['Word Master Day3-4', 'Day 03'], ['Word Master Day3-4', 'Day 04'], ['Day 10', 'Day 1'], ['Day 1-5', 'Day 01-02'], ['9월 모의고사', 'Day 09'], ['단어장', 'Day 03'], ['Day3-4', '']]) assert.ok(!saysRange(title, range), `${title} / ${range}`);
+});
+
+test('인쇄 제목: Day가 적힌 곳만 떼어 낸다', () => {
+  const rows = { 'Word Master Hyper Day3-4 시험': ['Word Master Hyper ', 'Day3-4', ' 시험'], 'DAY 03 ~ DAY 04': ['', 'DAY 03 ~ DAY 04', ''], '단어장DAY 3': ['단어장', 'DAY 3', ''], 'Day3, 5': ['', 'Day3, 5', ''], 'Friday 13': ['Friday 13'], '우리 반 단어': ['우리 반 단어'], 'Day3 100단어': ['', 'Day3', ' 100단어'] };
+  for (const [title, want] of Object.entries(rows)) assert.deepEqual(splitRange(title), want);
+  assert.deepEqual(splitRange('토플 Unit 2', ['Unit 1', 'Unit 2']), ['토플 ', 'Unit 2', '']);
 });

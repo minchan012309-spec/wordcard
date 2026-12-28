@@ -6,7 +6,7 @@ import { headwordPattern } from '../importer.js';
 import { pieces } from '../marks.js';
 import { enableMarks } from '../marker.js';
 import { buildExam, wordBank, fitCounts, firstLetters } from '../exam.js';
-import { groupsOf, scopeOf, shortRange } from '../scope.js';
+import { groupsOf, scopeOf, shortRange, saysRange, splitRange } from '../scope.js';
 import { missing } from './deck.js';
 import { FROM, pickFrom, fromBar } from './board.js';
 
@@ -33,7 +33,8 @@ export function printView(id, kind) {
   const o = options[kind];
   const groups = groupsOf(d);
   const picked = new Set(scopeOf(d) ? [scopeOf(d)] : groups);
-  let title = kind === 'exam' ? `${d.name} 시험` : d.name;
+  const firstTitle = kind === 'exam' ? `${d.name} 시험` : d.name;
+  let title = firstTitle;
   let kindOf = 'all';      // 전체, 북마크, 틀린 단어 가운데 넣을 것
   let from = 1, to = 0;
   let exam = null;
@@ -46,12 +47,17 @@ export function printView(id, kind) {
   const ofGroups = () => d.words.filter((w) => !groups.length || !w.group || picked.has(w.group));
   const inGroups = () => pickFrom(d, ofGroups(), kindOf);
   const words = () => { const all = inGroups(); return all.slice(from - 1, to || all.length); };
-  const rangeText = () => {
+  // 종이에 쓰는 제목과 그 옆에 붙이는 범위
+  const heading = () => {
     const all = inGroups();
-    // 모아 보기의 범위는 단어장 이름이라, 모두 넣을 때는 적지 않는다.
+    // 모아 보기의 범위는 단어장 이름이라, 모두 넣을 때는 적지 않는다. 제목에 이미 있는 범위도 되풀이하지 않는다.
     const base = d.isSet && picked.size === groups.length ? '' : shortRange(groups.filter((g) => picked.has(g)), groups);
     const last = Math.min(to || all.length, all.length);
-    return [base, kindOf !== 'all' && FROM[kindOf][0], (from > 1 || last < all.length) && `${from}~${last}번째`].filter(Boolean).join(' ');
+    const t = splitRange(title, groups);
+    // 'Day3-4' 단어장에서 Day 03만 뽑으면 제목의 Day를 Day 03으로 바꿔 쓴다. 직접 고친 제목은 그대로 둔다.
+    const swap = base && !d.isSet && title === firstTitle && t.length === 3 && !saysRange(title, base);
+    const range = [!swap && !saysRange(title, base) && base, kindOf !== 'all' && FROM[kindOf][0], (from > 1 || last < all.length) && `${from}~${last}번째`].filter(Boolean).join(' ');
+    return { title: swap ? t[0] + base + t[2] : title, range };
   };
 
   let job = 0;
@@ -64,7 +70,7 @@ export function printView(id, kind) {
     const host = h('div', { class: 'measure', 'aria-hidden': 'true' });
     document.body.append(host);
     try {
-      const ctx = { id, host, title, folder: store.folder(d.folder)?.name || 'VOCA', range: rangeText(), words: words(), font: options.font, o };
+      const ctx = { id, host, ...heading(), groups, folder: store.folder(d.folder)?.name || 'VOCA', words: words(), font: options.font, o };
       if (!ctx.words.length) { sheets.replaceChildren(); tell('이 범위에 단어가 없어요'); return; }
       if (kind === 'book') {
         const { pages, total } = o.style === 'list' ? layoutList(ctx) : layoutBook(ctx);
@@ -163,10 +169,10 @@ export function printView(id, kind) {
 // 미리보기의 제목을 누르면 설정의 제목 칸으로 간다.
 const focusTitle = () => { const el = document.getElementById('print-title'); el.focus(); el.select(); };
 
-// 제목 옆에 범위를 파란색으로 붙인다. 제목에 이미 범위가 적혀 있으면 되풀이하지 않는다.
-const plain = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-const paperTitle = (title, range, tag = 'h1') => h(tag, { class: 'edit-title', title: '제목 고치기', onclick: focusTitle }, title,
-  range && !plain(title).includes(plain(range)) && [' ', h('span', { class: 'p-range' }, range)]);
+// 제목 옆에 범위를 붙인다. 제목 안에 적힌 Day 3-4도 붙인 범위처럼 파란색으로 쓴다.
+const paperTitle = ({ range, groups }, title, tag = 'h1') => h(tag, { class: 'edit-title', title: '제목 고치기', onclick: focusTitle },
+  splitRange(title, groups).map((t, i) => (i % 2 ? h('span', { class: 'p-range' }, t) : t)),
+  range && [' ', h('span', { class: 'p-range' }, range)]);
 const two = (n) => String(n).padStart(2, '0');
 
 const paper = ({ font, o }, cls, ...content) => h('section', { class: `paper ${cls}`, style: `--print-font:"${font}";--fs:${o.size}pt` }, content);
@@ -190,7 +196,7 @@ const painter = (w, marks = []) => (field, text, head) => {
 function bookPage(ctx, count, cls, total, unit = '단어') {
   const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
   const page = paper(ctx, `book c${count} ${cls}`,
-    ctx.host.children.length ? h('header', { class: 'p-run' }, paperTitle(ctx.title, ctx.range, 'span')) : h('header', { class: 'p-head' }, paperTitle(ctx.title, ctx.range),
+    ctx.host.children.length ? h('header', { class: 'p-run' }, paperTitle(ctx, ctx.title, 'span')) : h('header', { class: 'p-head' }, paperTitle(ctx, ctx.title),
       h('div', null, h('p', null, `총 ${total}${unit}`), h('p', null, '이름', h('span', { class: 'rule' })))),
     h('div', { class: 'b-cols' }, cols), h('footer', null, h('span'), h('span', null, ctx.folder)));
   ctx.host.append(page);
@@ -326,7 +332,7 @@ function layoutList(ctx) {
 }
 
 function layoutExam(ctx, exam) {
-  const { o, title, range, host } = ctx;
+  const { o, title, host } = ctx;
   const heads = {
     meaning: ['다음 단어의 뜻을 쓰시오.', 'rows three'],
     syn: ['다음 단어의 유의어를 주어진 첫 글자로 시작하여 쓰시오.', 'rows two'],
@@ -335,7 +341,7 @@ function layoutExam(ctx, exam) {
   };
   const letters = (text) => h('span', { class: 'letters' }, firstLetters(text).map((c) => h('span', null, c)));
   const word = (text) => h('b', { class: lengthClass(text) }, text);
-  const head = (name, total) => h('header', { class: 'p-head' }, paperTitle(name, range),
+  const head = (name, total) => h('header', { class: 'p-head' }, paperTitle(ctx, name),
     total && h('div', null, h('p', null, '점수', h('span', { class: 'rule' }), `/ ${total}`), h('p', null, '이름', h('span', { class: 'rule' }))));
   const span = (a, b) => (a === b ? `${a}` : `${a}~${b}`);
 
