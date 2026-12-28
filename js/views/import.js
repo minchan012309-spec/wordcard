@@ -42,9 +42,11 @@ export function importView(place = '') {
       h('div', { class: 'card ways' },
         way('sheet', '엑셀 파일 올리기', '.xlsx, .csv', pickFile, 'phone-only'),
         way('table', '표 붙여넣기', '엑셀에서 복사한 표, AI가 답한 표', pasteTable),
-        way('image', '사진으로 만들기', 'AI에게 사진을 주고 엑셀로 받기', byPhoto),
+        way('image', '사진으로 만들기', 'AI 프롬프트와 사진으로 엑셀 받기', () => byPhoto()),
         way('edit', '직접 쓰기', '빈 단어장에 하나씩 쓰기', byHand)),
-      h('a', { class: 'btn plain small template', href: 'assets/wordcard-template.xlsx', download: '단어장 양식.xlsx' }, icon('save'), '빈 엑셀 양식 받기'));
+      h('div', { class: 'aids' },
+        h('a', { class: 'btn', href: 'assets/wordcard-template.xlsx', download: '단어장 양식.xlsx' }, icon('save'), '엑셀 양식 받기'),
+        h('button', { type: 'button', class: 'btn', onclick: async (e) => { if (!await copyPrompt(e.currentTarget)) byPhoto(true); } }, icon('copy'), 'AI 프롬프트 복사')));
     rise(main.querySelectorAll('.way'), { delay: 60 });
   }
 
@@ -63,26 +65,34 @@ export function importView(place = '') {
     box.focus();
   }
 
-  function byPhoto() {
+  /** 프롬프트를 복사하고 단추에 알린다. 복사가 막혀 있으면 false */
+  async function copyPrompt(btn) {
+    try { await navigator.clipboard.writeText(AI_PROMPT); } catch { return false; }
+    const before = [...btn.childNodes];
+    if (btn.dataset.done) return true;
+    btn.dataset.done = '1';
+    btn.replaceChildren(icon('check'), '복사했어요');
+    setTimeout(() => { btn.replaceChildren(...before); delete btn.dataset.done; }, 2200);
+    return true;
+  }
+
+  /** @param blocked 복사가 막혀 있어서, 프롬프트를 펼쳐 직접 복사하게 할지 */
+  function byPhoto(blocked = false) {
     const text = h('textarea', { id: 'prompt-text', rows: '9', readonly: true, 'aria-label': 'AI 프롬프트' }, AI_PROMPT);
     const all = h('details', null, h('summary', null, '프롬프트 내용 보기'), text);
-    const copy = async (e) => {
-      const btn = e.currentTarget;
-      try {
-        await navigator.clipboard.writeText(AI_PROMPT);
-        btn.replaceChildren(icon('check'), '복사했어요');
-      } catch {
-        all.open = true;
-        text.select();
-        toast('자동 복사가 막혀 있어요. 선택된 글을 직접 복사해 주세요.');
-      }
+    const byHandCopy = () => {
+      all.open = true;
+      text.select();
+      toast('자동 복사가 막혀 있어요. 선택된 글을 직접 복사해 주세요.');
     };
+    const copy = async (e) => { if (!await copyPrompt(e.currentTarget)) byHandCopy(); };
     const then = (run) => () => { dialog.close(); run(); };
     const dialog = wideDialog('사진으로 만들기', h('ol', { class: 'how' },
       h('li', null, h('p', null, 'AI에게 시킬 말을 복사해요.'), h('button', { type: 'button', class: 'btn', onclick: copy }, icon('copy'), '프롬프트 복사')),
       h('li', null, h('p', null, 'ChatGPT, Gemini, Claude 같은 AI에 단어장 사진과 함께 붙여넣어요.')),
       h('li', null, h('p', null, 'AI가 만들어 준 엑셀 파일을 올려요. 표로 답했으면 복사해서 붙여넣어요.'),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: then(pickFile) }, icon('sheet'), '엑셀 파일 올리기'), h('button', { type: 'button', class: 'btn plain', onclick: then(pasteTable) }, icon('table'), '표 붙여넣기')))), all);
+    if (blocked) byHandCopy();
   }
 
   async function byHand() {

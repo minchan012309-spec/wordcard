@@ -391,8 +391,9 @@ textarea { resize: vertical; line-height: 1.5; }
 .way > span { flex: 1; min-width: 0; }
 .way b { display: block; font-size: 1.12rem; letter-spacing: -.01em; }
 .way small { color: var(--soft); font-size: .94rem; }
-.btn.template { justify-self: start; color: var(--soft); }
-.template .icon { width: 18px; height: 18px; }
+.aids { display: flex; gap: 10px; }
+.aids .btn { padding-inline: 18px; white-space: nowrap; }
+@media (max-width: 699px) { .aids { flex-wrap: wrap; } .aids .btn { flex: 1 1 auto; padding-inline: 8px; } }
 .drop { display: grid; place-content: center; justify-items: center; gap: 7px; width: 100%; padding: 40px; border: 0; text-align: center; transition: box-shadow .3s; }
 .drop .pocket { width: 132px; margin-bottom: 26px; }
 .drop b { font-size: 1.4rem; letter-spacing: -.025em; }
@@ -427,14 +428,14 @@ textarea { resize: vertical; line-height: 1.5; }
   .page.import { gap: 18px 24px; }
   .page.import:not(.read-in) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); padding-top: 26px; }
   .page.import:not(.read-in) > h2 { grid-column: 1 / -1; margin-bottom: 6px; font-size: 2rem; }
-  .drop, .ways { min-height: min(560px, calc(100dvh - 250px)); }
+  .drop, .ways { min-height: min(560px, calc(100dvh - 190px - var(--under, 72px))); }
   .ways { padding: 12px; }
   .way { padding: 16px 20px 16px 24px; gap: 24px; }
   .way > .icon:first-child { width: 34px; height: 34px; stroke-width: 1.5; }
   .way b { font-size: 1.28rem; }
   .way small { font-size: 1rem; }
   .page.read-in { grid-template-columns: 340px minmax(0, 1fr); }
-  .import-side { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 88px); overflow-y: auto; scrollbar-width: thin; }
+  .import-side { position: sticky; top: var(--under, 72px); align-self: start; max-height: calc(100vh - 16px - var(--under, 72px)); overflow-y: auto; scrollbar-width: thin; }
 }
 /* 폰에서는 저장 단추가 화면 아래에 떠 있다 */
 @media (max-width: 999px) { .page.read-in { padding-bottom: 0; } .read-in > .s-act { grid-area: auto; margin-inline: calc(-1 * var(--gutter)); } }
@@ -474,7 +475,7 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 }
 @media (min-width: 1000px) {
   .page.edit { grid-template-columns: minmax(0, 1fr) 340px; gap: 16px 24px; }
-  .edit-side { position: sticky; top: 72px; align-self: start; padding: 24px; }
+  .edit-side { position: sticky; top: var(--under, 72px); align-self: start; padding: 24px; }
   .word-box { padding: 12px 22px 12px 14px; }
   input[type="text"].big-word { min-height: 84px; font-size: 2.6rem; }
   .sense-box { padding: 24px 28px; }
@@ -1090,7 +1091,7 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 @media (min-width: 1000px) {
   .page.deck { grid-template-columns: clamp(276px, 21vw, 316px) minmax(0, 1fr); gap: 16px 24px; }
   .page-title { grid-column: 1 / -1; }
-  .deck-side { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 88px); padding: 18px 20px; overflow-y: auto; scrollbar-width: thin; }
+  .deck-side { position: sticky; top: var(--under, 72px); align-self: start; max-height: calc(100vh - 16px - var(--under, 72px)); padding: 18px 20px; overflow-y: auto; scrollbar-width: thin; }
   .deck-side .segment button { padding: 4px 8px; }
   .steps + .quick { padding-top: 12px; border-top: 1px solid var(--line); }
   .words > li { grid-template-columns: 2.4rem 13rem minmax(0, 1fr) auto; column-gap: 12px; }
@@ -1271,12 +1272,17 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { transition: none !important; animation: none !important; } }
 
 /* 아이폰·아이패드의 홈 화면 앱: iOS 26부터는 화면 맨 위에 고정된 불투명한 띠가 없으면
-   상태 표시줄 밑을 뿌옇게 번지게 한다. 바탕색 띠를 깔아 막고, 단추들은 번지던 자리 아래에 둔다. */
+   상태 표시줄 밑을 뿌옇게 번지게 한다. 바탕색 띠를 깔아도 번지는 기기가 있어서,
+   번짐이 닿는 36px 안에는 아무것도 두지 않는다. 눕힌 폰은 상태 표시줄이 없다. */
 #edge { display: none; }
 @media screen {
-  .home-app { --edge: max(14px, env(safe-area-inset-top)); }
+  .home-app { --edge: max(36px, env(safe-area-inset-top)); --under: calc(var(--edge) + 64px); }
+  @media (max-height: 500px) { .home-app { --edge: max(14px, env(safe-area-inset-top)); } }
   .home-app #edge { display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 7; height: var(--edge); background: var(--bg); pointer-events: none; }
-  .home-app :is(.topbar, .s-top, .s-tools), .home-app.typing .s-progress { padding-top: calc(var(--edge) + 4px); }
+  .home-app :is(.topbar, .s-top, .s-tools) { padding-top: calc(var(--edge) + 4px); }
+  /* 키보드가 올라오면 자리가 모자라서, 번지는 자리에 놓이는 진행 줄을 비워 문제를 그만큼 위로 올린다 */
+  .home-app.typing .s-progress { visibility: hidden; height: var(--edge); padding: 0; }
+  @media (max-width: 699px) { .home-app .dialog.find { max-height: calc(var(--seen, 100dvh) - var(--edge) - 14px); margin-top: calc(var(--edge) + 4px); } }
   @media (min-width: 1000px) {
     .home-app :is(.s-bar, .s-opts) { padding-top: calc(var(--edge) + 4px); }
     .home-app .dialog.pop { max-height: calc(100dvh - var(--edge) - 72px); margin-top: calc(var(--edge) + 56px); }
