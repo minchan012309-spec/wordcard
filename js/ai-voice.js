@@ -1,6 +1,6 @@
 // AI 목소리의 화면 쪽. 자주 쓰는 단어는 미리 만들어 둔 소리(voice/)를 받아서 튼다.
 // 거기 없는 단어와 숙어는 설정에서 AI 목소리를 받은 기기에서만 그 자리에서 만든다. 한 번 쓴 소리는 저장해 둔다.
-import { wake, canPlay } from './audio.js';
+import { wake, canPlay, readyToSpeak } from './audio.js';
 
 const CACHE = 'ai-voice-1';
 const READY = 'wordcard:ai-voice';
@@ -261,8 +261,7 @@ let playing = null;
 let wanted = 0;
 export async function say(text, pos, voice) {
   const mine = ++wanted;
-  // 무음 모드인 아이폰에서도 발음은 들려야 한다.
-  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  readyToSpeak();
   const ctx = wake();
   const sound = await make({ text: clean(text), pos, voice });
   if (mine !== wanted) return;   // 기다리는 사이 다른 단어를 눌렀다

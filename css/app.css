@@ -659,6 +659,10 @@ textarea.grow { field-sizing: content; min-height: 46px; padding-block: 11px; re
 .voice { justify-items: start; }
 .voice-pick { display: flex; gap: 8px; width: 100%; }
 .voice-pick select { flex: 1; min-width: 0; }
+.voice-top { display: contents; }
+.voice-top > span { color: var(--text); font-weight: 600; font-size: .92rem; }
+.voice .switch { width: 100%; margin-top: 6px; }
+.voice .switch + .hint { margin-top: -6px; }
 .voice-pick .btn { flex: none; min-height: 46px; }
 .ai-voice { display: grid; gap: 10px; justify-items: start; width: 100%; margin-top: 2px; color: var(--text); font-size: .94rem; }
 .ai-voice .done-bar { width: 100%; }

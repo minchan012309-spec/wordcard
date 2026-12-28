@@ -4,7 +4,7 @@ import { bySense, relText, POS_LABEL } from './word.js';
 import { play, pop, thumb } from './motion.js';
 import { goodVoices, pickVoice } from './voice.js';
 import * as ai from './ai-voice.js';
-import { wake } from './audio.js';
+import { wake, canMix, mixWithMusic } from './audio.js';
 
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -142,16 +142,21 @@ export function ask(message, okLabel) {
 
 export const canSpeak = 'speechSynthesis' in window;
 if (canSpeak) speechSynthesis.getVoices();   // 목록은 조금 늦게 준비되므로 미리 불러 둔다
+/** 노래를 들으면서 쓰는 중인지. 기기의 기본 목소리는 노래를 멈추게 해서, 이때는 AI 목소리로만 읽는다. */
+const overMusic = () => canMix && prefs.music && ai.ready(ai.VOICES[0][0]);
 /** AI로 읽을 목소리. 기기에 읽어 주는 기능이 없으면(안드로이드 앱 안의 브라우저 등) 고르지 않아도 AI로 읽는다. */
-const aiVoice = () => (canSpeak || ai.isAi(prefs.voice) ? prefs.voice : ai.VOICES[0][0]);
+const aiVoice = () => ((canSpeak && !overMusic()) || ai.isAi(prefs.voice) ? prefs.voice : ai.VOICES[0][0]);
 const useAi = () => ai.ready(aiVoice());
-/** 소리 내어 읽는다. pos(품사)는 AI 목소리가 record 같은 단어를 바르게 읽는 데 쓴다. */
-export async function speak(text, pos) {
+let told = false;   // 노래 위에서 읽지 못하는 단어가 있다고 알렸는지
+/** 소리 내어 읽는다. pos(품사)는 AI 목소리가 record 같은 단어를 바르게 읽는 데 쓴다. must는 노래가 멈추더라도 꼭 들려야 하는지 */
+export async function speak(text, pos, must = false) {
   if (!useAi()) { basicSpeak(text); return; }
   if (canSpeak) speechSynthesis.cancel();
   try { await ai.say(text, pos, aiVoice()); } catch (err) {
     if (err.message !== 'not in the pack') console.warn('AI voice', err);
-    basicSpeak(text);
+    if (!overMusic() || must) { basicSpeak(text); return; }
+    if (!told) toast(ai.usable() ? '이 단어는 읽지 못했어요.' : '노래를 끊지 않고 이 단어를 읽으려면 설정에서 AI 목소리를 모두 받아 주세요.');
+    told = true;
   }
 }
 /** 곧 들을 단어를 미리 만들어 둔다. AI 목소리를 켰을 때만 */
@@ -245,11 +250,13 @@ export function senseList(w, { cover = (_, c) => c } = {}) {
 const PREFS = 'wordcard:view';
 /**
  * ex 예문, ko 예문 해석(학습), exKo 예문 학습의 해석, listKo/listEx/listRel 단어장 목록의 해석, 예문, 유의어·반의어, write 스펠에서 쓸 것
+ * music 노래를 들으면서 쓸지
  * know 뜻이 여러 개면 어디까지 알아야 맞는지('all' 모두, 'each' 번호마다, 'one' 하나만), what 마지막으로 공부한 것(단어 s, 유반의어 r, 예문 e), loop 계속 반복
  */
-export const prefs = { ex: true, ko: false, exKo: true, listKo: true, listEx: true, listRel: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, voice: '', know: 'all', what: 's', loop: false, loopBy: 'one', home: 'grid', sort: 'new', theme: '', front: 'word', pace: 'normal', zWord: 1, zMean: 1, zEx: 1 };
+export const prefs = { ex: true, ko: false, exKo: true, listKo: true, listEx: true, listRel: true, write: 'en', deck: 'list', cardKo: false, auto: true, speed: 'normal', sound: true, fx: true, music: false, voice: '', know: 'all', what: 's', loop: false, loopBy: 'one', home: 'grid', sort: 'new', theme: '', front: 'word', pace: 'normal', zWord: 1, zMean: 1, zEx: 1 };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS))); } catch { /* 처음이면 기본값 */ }
 prefs.voice = ai.RENAMED[prefs.voice] || prefs.voice;
+if (prefs.music) mixWithMusic(true);
 export const setPref = (key, value) => { prefs[key] = value; localStorage.setItem(PREFS, JSON.stringify(prefs)); };
 
 // 글자 크기는 화면 전체에 배율로 건다. 인쇄물은 인쇄 화면의 글자 크기를 따로 쓴다.
@@ -283,7 +290,10 @@ export const toggleRow = (label, key, apply) => h('label', { class: 'switch' }, 
   h('input', { type: 'checkbox', role: 'switch', checked: prefs[key], onchange: (e) => { setPref(key, e.target.checked); apply(); } }));
 /** 발음 목소리 고르기. 고르면 바로 들려준다. AI 목소리는 받은 기기에서만 고를 수 있다. */
 export function voiceSelect() {
-  const el = h('div', { class: 'field voice' });
+  const top = h('div', { class: 'voice-top' });
+  const note = h('p', { class: 'hint' }, '무음 모드에서는 발음이 들리지 않아요.');
+  const mix = canMix && toggleRow('노래 들으면서 쓰기', 'music', () => { mixWithMusic(prefs.music); told = false; draw(); prepareSpeech(); });
+  const el = h('div', { class: 'field voice' }, top, mix, mix && note);
   const listen = h('button', { class: 'btn small sound', type: 'button', onclick: () => sample() }, icon('sound'), '들어보기');
   const sample = async () => {
     listen.setAttribute('aria-busy', 'true');
@@ -293,8 +303,9 @@ export function voiceSelect() {
   const draw = () => {
     const all = canSpeak ? speechSynthesis.getVoices() : [];
     const now = useAi() ? aiVoice() : pickVoice(all, prefs.voice)?.voiceURI;
-    const list = [...(now ? [] : [['', '기기 기본 목소리']]), ...ai.VOICES.filter(([v]) => ai.ready(v)), ...goodVoices(all).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
-    el.replaceChildren(h('span', null, '발음 목소리'),
+    const list = [...(now ? [] : [['', '기기 기본 목소리']]), ...ai.VOICES.filter(([v]) => ai.ready(v)), ...(overMusic() ? [] : goodVoices(all)).map((v) => [v.voiceURI, `${v.name.replace(/\s*\(?English.*$/i, '') || v.name}${/GB/.test(v.lang) ? ' (영국)' : ''}`])];
+    note.hidden = !prefs.music;
+    top.replaceChildren(h('span', null, '발음 목소리'),
       list.length > 0 && h('div', { class: 'voice-pick' }, h('select', { 'aria-label': '발음 목소리', onchange: (e) => { setPref('voice', e.target.value); sample(); prepareSpeech(); } }, list.map(([v, name]) => h('option', { value: v, selected: v === now }, name))), listen) || '',
       ai.supported && aiRow() || '');
   };

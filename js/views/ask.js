@@ -55,7 +55,7 @@ const KINDS = {
  */
 export function ask(b, { kind, w, item = {} }, { pool, learn, quiet, onanswer, onnext }) {
   const q = KINDS[kind](w, item, pool);
-  const say = () => speak(w.word, posOf(w));
+  const say = () => speak(w.word, posOf(w), kind === 'listen');
   const base = { question: q.look, word: w };
   let result;        // 답한 결과
   let next = null;   // 답한 뒤에 엔터를 누르면 할 일
