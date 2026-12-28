@@ -24,6 +24,8 @@
     document.documentElement.dataset.theme = pick || (dark.matches ? 'dark' : 'light');
   };
   applyTheme();
+  // 아이폰·아이패드의 홈 화면에서 연 앱인지. 이 값은 애플 기기에만 있다.
+  document.documentElement.classList.toggle('home-app', navigator.standalone === true);
   dark.addEventListener('change', () => { applyTheme(); dispatchEvent(new Event('themechange')); });
 })();
 </script>
@@ -31,6 +33,7 @@
 <link rel="stylesheet" href="css/print.css">
 </head>
 <body>
+<div id="edge" aria-hidden="true"></div>
 <div id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="drop-hint" aria-hidden="true">여기에 놓으면 단어장으로 가져와요</div>

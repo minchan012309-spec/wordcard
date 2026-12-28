@@ -45,6 +45,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button, summary { cursor: pointer; }
 a, button, summary, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+[tabindex="-1"]:focus-visible { outline: 0; }   /* 창을 열 때 초점만 잠깐 받는 곳. 고를 수 있는 것이 아니다 */
 :is(input:not([type="checkbox"]), select, textarea):focus-visible { outline: 2px solid var(--cta); outline-offset: -1px; }
 ::placeholder { color: var(--soft); opacity: .85; }
 ::selection { background: var(--blue-tint-2); }
@@ -165,7 +166,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .dialog > p { margin-bottom: 18px; line-height: 1.6; }
 .dialog form.row { display: flex; }
 .dialog .row.end .btn { min-width: 92px; }
-.dialog.pop { width: min(360px, calc(100vw - 24px)); margin: calc(60px + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) auto auto; padding: 20px; border-radius: 22px; box-shadow: var(--shadow); }
+.dialog.pop { width: min(360px, calc(100vw - 24px)); max-height: calc(100dvh - 76px - env(safe-area-inset-top)); margin: calc(60px + env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) auto auto; padding: 20px; border-radius: 22px; box-shadow: var(--shadow); }
 .dialog.pop::backdrop { background: rgb(0 0 0 / .1); }
 .pop-body { display: grid; gap: 16px; }
 .menu { display: grid; margin: 0 -10px; }
@@ -1268,3 +1269,17 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
   .s-act .btn { min-height: 60px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { transition: none !important; animation: none !important; } }
+
+/* 아이폰·아이패드의 홈 화면 앱: iOS 26부터는 화면 맨 위에 고정된 불투명한 띠가 없으면
+   상태 표시줄 밑을 뿌옇게 번지게 한다. 바탕색 띠를 깔아 막고, 단추들은 번지던 자리 아래에 둔다. */
+#edge { display: none; }
+@media screen {
+  .home-app { --edge: max(14px, env(safe-area-inset-top)); }
+  .home-app #edge { display: block; position: fixed; top: 0; left: 0; right: 0; z-index: 7; height: var(--edge); background: var(--bg); pointer-events: none; }
+  .home-app :is(.topbar, .s-top, .s-tools), .home-app.typing .s-progress { padding-top: calc(var(--edge) + 4px); }
+  @media (min-width: 1000px) {
+    .home-app :is(.s-bar, .s-opts) { padding-top: calc(var(--edge) + 4px); }
+    .home-app .dialog.pop { max-height: calc(100dvh - var(--edge) - 72px); margin-top: calc(var(--edge) + 56px); }
+  }
+  .home-app .topbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

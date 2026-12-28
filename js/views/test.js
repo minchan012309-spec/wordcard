@@ -16,22 +16,22 @@ const RELATED = (w) => relationsOf(w);
 const SENTENCES = (w) => usedIn(w).map((ex) => ({ ex }));
 /** 무엇을 [어떻게 답하는지, 이름] 묻는지. items(단어)는 낼 수 있는 문제들이고, 없으면 그 유형은 내지 않는다. */
 const GROUPS = [
-  ['뜻', ANY, [['choice', '고르기'], ['write', '쓰기']]],
-  ['단어', ANY, [['word', '고르기'], ['spell', '쓰기'], ...(canSpeak ? [['listen', '듣고 쓰기']] : [])]],
-  ['유반의어', RELATED, [['rel', '고르기'], ['relw', '쓰기']]],
-  ['예문 빈칸', SENTENCES, [['blank', '고르기'], ['blankw', '쓰기']]],
+  ['뜻', ANY, [['choice', '객관식'], ['write', '주관식']]],
+  ['단어', ANY, [['word', '객관식'], ['spell', '주관식'], ...(canSpeak ? [['listen', '듣고 쓰기']] : [])]],
+  ['유반의어', RELATED, [['rel', '객관식'], ['relw', '주관식']]],
+  ['예문 빈칸', SENTENCES, [['blank', '객관식'], ['blankw', '주관식']]],
 ];
 const ITEMS = Object.fromEntries(GROUPS.flatMap(([, items, kinds]) => kinds.map(([kind]) => [kind, items])));
 const TYPES = Object.keys(ITEMS);
-/** 모두 섞을 때 과목(단어, 유반의어, 예문)마다 내는 문제: [고르기, 쓰기]. 듣고 쓰기는 소리를 켜야 해서 섞지 않는다. */
+/** 모두 섞을 때 과목(단어, 유반의어, 예문)마다 내는 문제: [객관식, 주관식]. 듣고 쓰기는 소리를 켜야 해서 섞지 않는다. */
 const MIX = { s: [['choice', 'word'], ['write', 'spell']], r: [['rel'], ['relw']], e: [['blank'], ['blankw']] };
 const mixItems = (w, subject) => ITEMS[MIX[subject][0][0]](w);
 const subjectOf = ({ item }) => (item.words ? 'r' : item.ex ? 'e' : 's');
 const fits = (w, type) => ITEMS[type](w).length > 0;
 
 const KEY = 'wordcard:test';
-/** mix는 단어, 유반의어, 예문을 모두 섞을지, how는 섞을 때 답하는 방법, now는 답하자마자 맞았는지 알려 줄지 */
-const options = { mix: false, how: 'both', types: ['choice'], count: 20, order: 'random', now: true };
+/** mix는 단어, 유반의어, 예문을 모두 섞을지, answer는 섞을 때 답하는 방법(처음에는 객관식), now는 답하자마자 맞았는지 알려 줄지 */
+const options = { mix: false, answer: 'pick', types: ['choice'], count: 20, order: 'random', now: true };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
   // 예전에는 유형을 하나만 고를 수 있었다.
@@ -85,7 +85,7 @@ export function testView(id) {
           subjects.length > 1 && segment('문제 유형', mixing(), [[true, '모두 섞기'], [false, '직접 고르기']], (v) => { setOption('mix', v); draw(); }),
           !mixing() && h('div', { class: 'kinds' }, groups.map(([name, , kinds]) => h('div', { role: 'group', 'aria-label': `${name} 문제` }, h('span', null, name),
           h('div', { class: 'chips' }, kinds.map(([k, how]) => chip(how, on.includes(k), pick(k))))))))),
-        mixing() && row('답하는 방법', segment('답하는 방법', options.how, [['both', '둘 다'], ['pick', '고르기'], ['write', '쓰기']], (v) => setOption('how', v))),
+        mixing() && row('답하는 방법', segment('답하는 방법', options.answer, [['pick', '객관식'], ['write', '주관식'], ['both', '둘 다']], (v) => setOption('answer', v))),
         row('나올 단어', fromBar(d, all, from, (v) => { from = v; draw(); })),
         row('문항 수', counts.length > 0 && segment('문항 수', count, [...counts.map((x) => [x, String(x)]), [0, `전체 ${n}`]], (v) => { setOption('count', v); draw(); })),
         row('순서', segment('순서', options.order, [['random', '랜덤'], ['order', '단어장 순서'], ['star', '북마크 먼저']], (v) => setOption('order', v))),
@@ -106,7 +106,7 @@ export function testView(id) {
 
   function run() {
     const how = { order: options.order, count, isStarred: (w) => store.wordProgress(id, w.id).star };
-    const kindOf = (subject) => { const [pick, write] = MIX[subject]; return shuffle({ pick, write }[options.how] || shuffle([pick, write])[0])[0]; };
+    const kindOf = (subject) => { const [pick, write] = MIX[subject]; return shuffle({ pick, write }[options.answer] || shuffle([pick, write])[0])[0]; };
     const questions = mixing()
       ? mixQuestions(pool(), { ...how, subjects, itemsOf: mixItems }).map((q) => ({ ...q, kind: kindOf(q.subject) }))
       : dealQuestions(pool(), { ...how, types: chosen(), fits }).map((q) => ({ ...q, item: shuffle(ITEMS[q.kind](q.w))[0] }));
