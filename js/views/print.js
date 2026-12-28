@@ -64,7 +64,7 @@ export function printView(id, kind) {
     const host = h('div', { class: 'measure', 'aria-hidden': 'true' });
     document.body.append(host);
     try {
-      const ctx = { id, host, title, range: rangeText(), words: words(), font: options.font, o };
+      const ctx = { id, host, title, folder: store.folder(d.folder)?.name || 'VOCA', range: rangeText(), words: words(), font: options.font, o };
       if (!ctx.words.length) { sheets.replaceChildren(); tell('이 범위에 단어가 없어요'); return; }
       if (kind === 'book') {
         const { pages, total } = o.style === 'list' ? layoutList(ctx) : layoutBook(ctx);
@@ -165,7 +165,7 @@ const focusTitle = () => { const el = document.getElementById('print-title'); el
 
 // 제목 옆에 범위를 파란색으로 붙인다. 제목에 이미 범위가 적혀 있으면 되풀이하지 않는다.
 const plain = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-const paperTitle = (title, range) => h('h1', { class: 'edit-title', title: '제목 고치기', onclick: focusTitle }, title,
+const paperTitle = (title, range, tag = 'h1') => h(tag, { class: 'edit-title', title: '제목 고치기', onclick: focusTitle }, title,
   range && !plain(title).includes(plain(range)) && [' ', h('span', { class: 'p-range' }, range)]);
 const two = (n) => String(n).padStart(2, '0');
 
@@ -186,13 +186,13 @@ const painter = (w, marks = []) => (field, text, head) => {
   return h('span', { 'data-f': field }, m ? [draw(0, m.index), head(draw(m.index, end)), draw(end, text.length)] : draw(0, text.length));
 };
 
-/** 단어장 한 장. 높이를 잴 수 있게 host에 붙여서 돌려준다. */
+/** 단어장 한 장. 높이를 잴 수 있게 host에 붙여서 돌려준다. 큰 제목은 첫 장에만 쓰고, 다음 장부터는 위쪽에 작게 쓴다. */
 function bookPage(ctx, count, cls, total, unit = '단어') {
   const cols = Array.from({ length: count }, () => h('div', { class: 'b-col' }));
   const page = paper(ctx, `book c${count} ${cls}`,
-    h('header', { class: 'p-head' }, paperTitle(ctx.title, ctx.range),
+    ctx.host.children.length ? h('header', { class: 'p-run' }, paperTitle(ctx.title, ctx.range, 'span')) : h('header', { class: 'p-head' }, paperTitle(ctx.title, ctx.range),
       h('div', null, h('p', null, `총 ${total}${unit}`), h('p', null, '이름', h('span', { class: 'rule' })))),
-    h('div', { class: 'b-cols' }, cols), h('footer', null, h('span'), h('span', null, 'VOCABULARY')));
+    h('div', { class: 'b-cols' }, cols), h('footer', null, h('span'), h('span', null, ctx.folder)));
   ctx.host.append(page);
   return { page, cols, limit: cols[0].clientHeight };
 }
@@ -250,7 +250,7 @@ function layoutBook(ctx) {
 function layoutList(ctx) {
   const { id, o, words } = ctx;
   const count = o.cols === 'auto' ? 2 : o.cols;
-  const perCol = Math.round(25 * 9 / o.size);
+  const firstRows = Math.round(25 * 9 / o.size);   // 첫 장의 한 단에 들어가는 줄 수
   // 단이 좁으면 뜻을 단어 아래에 둔다.
   const stack = count === 4 || count * o.size > 30;
   const hideWord = o.hide === 'word', hideMeaning = o.hide === 'meaning';
@@ -290,25 +290,33 @@ function layoutList(ctx) {
     ];
   });
 
-  const newPage = () => { const p = bookPage(ctx, count, stack ? 'list stack' : 'list', rows.length, '줄'); p.page.style.setProperty('--rows', perCol); return p; };
-  const pages = [newPage()];
+  const pages = [];
+  const newPage = () => {
+    const p = bookPage(ctx, count, stack ? 'list stack' : 'list', rows.length, '줄');
+    // 다음 장은 제목이 작아 자리가 더 있다. 줄 높이는 첫 장과 비슷하게 두고 줄을 더 넣는다.
+    p.rows = pages.length ? Math.floor(p.limit / (pages[0].limit / firstRows)) : firstRows;
+    p.page.style.setProperty('--rows', p.rows);
+    pages.push(p);
+  };
+  newPage();
   let col = 0, used = 0, last = null;
   for (const el of rows) {
     // 뜻이 길어 한 줄 높이를 넘으면 두 줄 자리, 세 줄 자리를 쓴다. 4px은 선에 닿지 않게 두는 여백이다.
     const measure = () => {
-      const { cols, limit } = pages.at(-1);
+      const { cols, limit, rows: perCol } = pages.at(-1);
       cols[col].append(el);
       const [, word, meaning] = [...el.children].map((x) => x.offsetHeight);
       const units = Math.min(perCol, Math.ceil(((stack ? word + meaning : Math.max(word, meaning)) + 4) / (limit / perCol)));
       el.style.gridRow = `span ${units}`;
       return units;
     };
+    const perCol = pages.at(-1).rows;
     let units = used < perCol ? measure() : 1;
     if (used + units > perCol) {
       // 남은 자리는 앞줄이 넓게 쓰게 해서 단 아래쪽 선을 맞춘다.
       if (used < perCol) { el.remove(); last.el.style.gridRow = `span ${last.units + perCol - used}`; }
       used = 0;
-      if (++col === count) { col = 0; pages.push(newPage()); }
+      if (++col === count) { col = 0; newPage(); }
       units = measure();
     }
     used += units;

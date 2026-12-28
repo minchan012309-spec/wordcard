@@ -54,7 +54,15 @@ mark { background: none; color: inherit; }
 .p-head > div { flex: none; display: grid; gap: 1.6mm; justify-items: end; font-size: 9.5pt; line-height: 1.3; color: #5b6472; }
 .p-head p { display: flex; justify-content: flex-end; gap: 1.4mm; width: 34mm; }
 .p-head .rule { flex: 1; }
+/* 둘째 장부터의 머리글: 어느 단어장인지만 작게 알려 준다 */
+.p-run { padding-bottom: 2mm; border-bottom: .2mm solid var(--hair); font-size: 8pt; line-height: 1.2; color: #9298a3; }
+.p-run > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-run .p-range { color: inherit; }
+.paper:has(> .p-run) { padding-top: 9mm; }
 .paper footer { display: flex; justify-content: space-between; height: 7mm; padding-top: 3.4mm; font-size: 8pt; line-height: 1; color: #9298a3; }
+
+.paper footer span { white-space: nowrap; }
+.paper footer span + span { min-width: 0; margin-left: 8mm; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 
 /* 단어장 */
 .b-cols { flex: 1; min-height: 0; display: flex; gap: 8mm; padding-top: 1.6mm; }
