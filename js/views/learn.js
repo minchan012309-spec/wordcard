@@ -12,11 +12,16 @@ import { board, button, onKey, answerKey, autoRows, knowRow, doneMark, bigWord, 
 import { briefMeaning } from '../word.js';
 
 // 테스트에서 틀린 단어만 모아 학습할 때 쓰는 임시 구간. 주소는 /learn/1/w
-let wrongOnly = { id: '', ids: [] };
-export function learnWrong(id, ids, what) {
+let wrongOnly = { id: '', ids: {} };
+/** @param missed [과목, 단어 id]들. 유반의어로 틀린 단어는 유반의어를, 예문으로 틀린 단어는 예문을 다시 공부한다. */
+export function learnWrong(id, missed) {
+  const ids = {};
+  for (const what of Object.keys(SUBJECTS)) {
+    const some = [...new Set(missed.filter(([k]) => k === what).map(([, wordId]) => wordId))];
+    if (some.length) { ids[what] = some; store.resetStages(id, some, what); }
+  }
   wrongOnly = { id, ids };
-  store.resetStages(id, ids, what);
-  go(learnPath(id, what, 1, 'w'));
+  go(learnPath(id, Object.keys(ids)[0], 1, 'w'));
 }
 
 // 세 단계를 이어서 계속 반복할 때, 다음 단계 화면으로 넘겨줄 바퀴 수
@@ -39,8 +44,8 @@ export function learnView(id, stage, sectionNo) {
   // 구간은 단어장 화면과 똑같이 나누고, 공부할 것이 없는 구간은 건너뛴다.
   const list = sections(usable, sectionSize()).map((s, i) => ({ no: i + 1, all: s.words, words: wordsFor(s.words, what, no) }));
   const open = list.filter((s) => s.words.length);
-  const wrongWords = wrongOnly.id === id ? d.words.filter((w) => wrongOnly.ids.includes(w.id)) : [];
-  const missedWords = wordsFor(wrongWords, what, no);
+  const wrongWords = (k) => (wrongOnly.id === id && wrongOnly.ids[k] ? d.words.filter((w) => wrongOnly.ids[k].includes(w.id)) : []);
+  const missedWords = wordsFor(wrongWords(what), what, no);
   // 구간을 고르지 않았으면 아직 안 끝난 첫 구간부터 한다.
   const now = sectionNo === 'w' && missedWords.length ? null
     : open.find((s) => s.no === Number(sectionNo)) || open.find((s) => !s.words.every(passed)) || open[0] || list[0];
@@ -70,7 +75,7 @@ export function learnView(id, stage, sectionNo) {
   const link = (cls, name, to, on, done) => h('a', { class: `${cls} ${done ? 'done' : ''}`, href: `#${to}`, 'aria-current': on ? 'page' : null, 'aria-label': done ? `${name}, 완료` : null }, name, done && icon('check'));
   const tabs = h('nav', { class: 's-tabs', 'aria-label': '학습 단계' }, stagesOf(what).map((name, i) => link('', name, path(i + 1), i + 1 === no)));
   thumb(tabs, '학습 단계', '[aria-current]');
-  const subjects = subjectsIn(now ? usable : wrongWords);
+  const subjects = now ? subjectsIn(usable) : Object.keys(SUBJECTS).filter((k) => wordsFor(wrongWords(k), k, 1).length);
   const whatTabs = subjects.length > 1 && h('nav', { class: 'what-tabs', 'aria-label': '공부할 것' }, subjects.map((k) => link('', SUBJECTS[k].name, path(no, here, k), k === what)));
   if (whatTabs) thumb(whatTabs, '공부할 것', '[aria-current]');
   /** 구간 고르기. 넓은 화면에는 늘어놓고, 좁으면 목록에서 고른다. 끝낸 구간에는 체크를 단다. */
@@ -103,7 +108,7 @@ export function learnView(id, stage, sectionNo) {
   };
   const wrong = (w) => { misses.set(w.id, (misses.get(w.id) || 0) + 1); store.miss(d, w.id, key); };
   /** 계속 반복할 때 다음으로 갈 단계. 공부할 것이 없는 단계는 건너뛴다. */
-  const nextStage = () => (prefs.loopBy === 'one' ? no : [no % 3 + 1, (no + 1) % 3 + 1, no].find((k) => wordsFor(now ? now.all : wrongWords, what, k).length));
+  const nextStage = () => (prefs.loopBy === 'one' ? no : [no % 3 + 1, (no + 1) % 3 + 1, no].find((k) => wordsFor(now ? now.all : wrongWords(what), what, k).length));
   const pass = () => {
     const { w } = queue.current;
     queue.pass();
@@ -175,7 +180,9 @@ export function learnView(id, stage, sectionNo) {
     else {
       // 스펠까지 끝냈으면 같은 구간의 유반의어와 예문을 마저 하고 다음 구간으로 간다.
       const after = later.find(rest);
-      steps = [after && step(after, rest(after)), now && rest(now) && step(now, rest(now))];
+      // 틀린 단어를 공부하던 중이면 다른 과목에서 틀린 것을 이어서 한다.
+      const next = !now && Object.keys(SUBJECTS).find((k) => wrongWords(k).some((w) => !store.passed(d, w.id, `${k}3`)));
+      steps = [after && step(after, rest(after)), now && rest(now) && step(now, rest(now)), next && step(null, `${next}1`)];
       if (!steps.some(Boolean)) steps = [['테스트', `/d/${id}/test`]];
     }
     const buttons = [button('한 번 더', () => { again(1); draw(); }), ...steps.filter(Boolean).map(([text, to]) => button(text, () => go(to)))];

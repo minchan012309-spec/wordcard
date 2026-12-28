@@ -254,6 +254,29 @@ export function dealQuestions(words, { order, count, types, fits, isStarred }, r
   return shuffle(out, random);
 }
 
+/**
+ * 단어, 유반의어, 예문을 모두 섞어 낸다. 먼저 단어마다 한 문제씩 고르게 내고,
+ * 더 낼 자리가 있으면 같은 단어의 아직 안 낸 문제로 다시 한 바퀴를 돈다.
+ * @param itemsOf (단어, 과목) → 그 과목에서 낼 수 있는 문제들
+ * @returns [{w, subject, item}]
+ */
+export function mixQuestions(words, { order, count, subjects, itemsOf, isStarred }, random = Math.random) {
+  const left = new Map(words.map((w) => [w, Object.fromEntries(subjects.map((s) => [s, shuffle(itemsOf(w, s), random)]))]));
+  const total = words.reduce((n, w) => n + subjects.reduce((m, s) => m + left.get(w)[s].length, 0), 0);
+  const want = Math.min(count || Infinity, total);
+  const out = [];
+  while (out.length < want) {
+    let round = dealQuestions(words, { order, count: want - out.length, types: subjects, fits: (w, s) => left.get(w)[s].length > 0, isStarred }, random);
+    if (order === 'random') {
+      // 방금 나온 단어는 답이 기억나므로 바퀴의 뒤쪽으로 보낸다.
+      const recent = out.slice(-3).map((q) => q.w);
+      round = [...round.filter((q) => !recent.includes(q.w)), ...round.filter((q) => recent.includes(q.w))];
+    }
+    out.push(...round.map(({ w, kind }) => ({ w, subject: kind, item: left.get(w)[kind].pop() })));
+  }
+  return out;
+}
+
 /** 다 맞힐 때까지 도는 줄. 틀린 단어는 몇 문제 뒤에 다시 나온다. */
 export class LoopQueue {
   constructor(items, gap = 4) {

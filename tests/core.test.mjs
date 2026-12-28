@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { checkSpelling, checkMeaning, gradeMeaning, meaningParts, makeParts, makeChoices, pickQuestions, dealQuestions, LoopQueue } from '../js/quiz.js';
+import { checkSpelling, checkMeaning, gradeMeaning, meaningParts, makeParts, makeChoices, pickQuestions, dealQuestions, mixQuestions, LoopQueue } from '../js/quiz.js';
 import { sections } from '../js/scope.js';
 import { goodVoices, pickVoice } from '../js/voice.js';
 import { applyMark, pieces, moveMarks, fieldsOf } from '../js/marks.js';
@@ -164,6 +164,24 @@ test('테스트 유형: 고르게 섞고, 낼 수 있는 단어가 적은 유형
   assert.deepEqual(deal('order', 5).map((q) => [q.w, q.kind]), [0, 1, 2, 3, 4].map((w) => [w, 'choice']));   // 순서를 골랐으면 순서가 먼저다
   assert.deepEqual(deal('order', 4, ['choice', 'word']).map((q) => q.kind), ['choice', 'word', 'choice', 'word']);
   assert.equal(deal('random', 0).length, 39);
+});
+
+test('모두 섞기: 과목이 고르게 나오고, 같은 문제는 두 번 나오지 않는다', () => {
+  const words = Array.from({ length: 12 }, (_, i) => i);
+  const itemsOf = (w, s) => ({ s: [{ id: `s${w}` }], r: w < 5 ? [{ id: `r${w}` }] : [], e: w < 8 ? [{ id: `e${w}a` }, { id: `e${w}b` }] : [] })[s];
+  const mix = (order, count, some = words) => mixQuestions(some, { order, count, subjects: ['s', 'r', 'e'], itemsOf, isStarred: (w) => w === 7 });
+  for (let i = 0; i < 300; i++) {
+    const nine = mix('random', 9);
+    assert.equal(new Set(nine.map((q) => q.w)).size, 9);
+    assert.deepEqual(['s', 'r', 'e'].map((s) => nine.filter((q) => q.subject === s).length), [3, 3, 3]);
+    const all = mix('random', 0);
+    assert.equal(all.length, 12 + 5 + 16);
+    assert.equal(new Set(all.map((q) => q.item.id)).size, 33);
+    assert.ok(all.slice(0, 20).every((q, k, a) => !k || q.w !== a[k - 1].w), '같은 단어가 바로 이어 나오지 않는다');
+  }
+  assert.deepEqual(mix('order', 5).map((q) => q.w), [0, 1, 2, 3, 4]);
+  assert.equal(mix('star', 5)[0].w, 7);
+  assert.equal(mix('random', 10, []).length, 0);
 });
 
 test('칠하기: 겹치면 바꾸고, 다른 종류는 겹치고, 같은 것을 다시 칠하면 벗긴다', () => {

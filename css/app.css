@@ -893,6 +893,7 @@ details[open] > :not(summary) { animation: dialog-in .32s cubic-bezier(.22, .9, 
 .set-row { display: grid; gap: 11px; padding: 16px 0; }
 .set-row h3 { color: var(--text); font-size: .98rem; letter-spacing: 0; }
 .set-row .segment { justify-self: start; }
+.pick-kinds { display: grid; justify-items: start; gap: 14px; }
 .kinds { display: grid; gap: 10px; }
 .kinds > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: center; }
 .kinds > div > span { font-weight: 600; }
